@@ -225,15 +225,15 @@ export function getTemplatePlugins(app: App) {
 }
 
 export function getTagColorFn(tagColors: TagColor[]) {
+  // Obsidian treats tags as case-insensitive, so #Urgent gets the color set for #urgent.
   const tagMap = (tagColors || []).reduce<Record<string, TagColor>>((total, current) => {
     if (!current.tagKey) return total;
-    total[current.tagKey] = current;
+    total[current.tagKey.toLocaleLowerCase()] = current;
     return total;
   }, {});
 
   return (tag: string) => {
-    if (tagMap[tag]) return tagMap[tag];
-    return null;
+    return tagMap[tag?.toLocaleLowerCase()] ?? null;
   };
 }
 

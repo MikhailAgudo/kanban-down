@@ -2,7 +2,7 @@ import update from 'immutability-helper';
 import { Content, List, Parent, Root } from 'mdast';
 import { ListItem } from 'mdast-util-from-markdown/lib';
 import { toString } from 'mdast-util-to-string';
-import { stringifyYaml } from 'obsidian';
+import { moment, stringifyYaml } from 'obsidian';
 import { KanbanSettings } from 'src/Settings';
 import { StateManager } from 'src/StateManager';
 import { generateInstanceId } from 'src/components/helpers';
@@ -46,6 +46,32 @@ import { parseFragment } from '../parseMarkdown';
 
 interface TaskItem extends ListItem {
   checkChar?: string;
+}
+
+/**
+ * `@[2026-12-25](2026-12-25.md)` is a date too: the plugin writes dates that way
+ * when "Link dates to daily notes" is on and the vault uses Markdown links. Returns
+ * the date and where it starts in `content`, trigger included, or null when the link
+ * isn't a date. As when the card body shows dates, the trigger must start the card
+ * or follow a space, and the link text must be a date in the board's date format.
+ */
+function getMarkdownLinkDate(
+  stateManager: StateManager,
+  node: Parent,
+  content: string,
+  contentStart: number
+) {
+  const trigger = stateManager.getSetting('date-trigger') as string;
+  const linkStart = node.position.start.offset - contentStart;
+  const start = linkStart - trigger.length;
+
+  if (!trigger || start < 0 || content.slice(start, linkStart) !== trigger) return null;
+  if (start > 0 && !/\s/.test(content[start - 1])) return null;
+
+  const date = toString(node);
+  if (!date || !moment(date, stateManager.getSetting('date-format'), true).isValid()) return null;
+
+  return { date, start };
 }
 
 export function listItemToItemData(stateManager: StateManager, md: string, item: TaskItem) {
@@ -154,6 +180,27 @@ export function listItemToItemData(stateManager: StateManager, md: string, item:
           });
         }
         return true;
+      }
+
+      if (genericNode.type === 'link') {
+        const linkDate = getMarkdownLinkDate(
+          stateManager,
+          genericNode,
+          itemContent,
+          itemBoundary.start
+        );
+
+        if (linkDate) {
+          itemData.metadata.dateStr = linkDate.date;
+
+          if (moveDates) {
+            title = markRangeForDeletion(title, {
+              start: linkDate.start,
+              end: node.position.end.offset - itemBoundary.start,
+            });
+          }
+          return true;
+        }
       }
 
       if (genericNode.type === 'time') {

@@ -251,6 +251,7 @@ export function shouldRefreshBoard(oldSettings: KanbanSettings, newSettings: Kan
     'time-trigger',
     'link-date-to-daily-note',
     'date-format',
+    'date-display-format',
     'time-format',
     'move-dates',
     'move-tags',

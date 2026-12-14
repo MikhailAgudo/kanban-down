@@ -83,6 +83,48 @@ export function constructDatePicker(
   );
 }
 
+/**
+ * Finds the date the board shows for a card, whichever way it's written. The board
+ * reads `@{date}` and `@[[date]]` whatever "Link dates to daily notes" is set to,
+ * so a card can hold a date in the other style, for example one written before the
+ * setting changed. `@[date](path)` is matched too, since the plugin writes dates
+ * that way when the vault uses Markdown links. Matching the text the board read as
+ * the date leaves other links that start with the trigger alone. When a card has
+ * several dates the board uses the last one, so this does too.
+ */
+function findCardDate(stateManager: StateManager, item: Item) {
+  const dateTrigger = escapeRegExpStr(stateManager.getSetting('date-trigger') as string);
+  const dateRegEx = new RegExp(
+    `(^|\\s)${dateTrigger}(?:{([^}]+)}|\\[\\[([^\\]]+)\\]\\]|\\[([^\\]]+)\\]\\([^)]+\\))`,
+    'g'
+  );
+  const { titleRaw, metadata } = item.data;
+  // `start` is where the date's trigger begins; `spaceStart` includes the space before it.
+  let found: { spaceStart: number; start: number; end: number } | null = null;
+  let match: RegExpExecArray | null;
+
+  while ((match = dateRegEx.exec(titleRaw)) !== null) {
+    const content = match[2] ?? match[3] ?? match[4];
+    if (content === metadata.dateStr) {
+      found = {
+        spaceStart: match.index,
+        start: match.index + match[1].length,
+        end: match.index + match[0].length,
+      };
+    }
+  }
+
+  return found;
+}
+
+/** The card's text with its date taken out, as "Remove date" in the card menu does. */
+export function removeCardDate(stateManager: StateManager, item: Item) {
+  const { titleRaw } = item.data;
+  const date = findCardDate(stateManager, item);
+  if (!date) return titleRaw;
+  return (titleRaw.slice(0, date.spaceStart) + titleRaw.slice(date.end)).trim();
+}
+
 interface ConstructMenuDatePickerOnChangeParams {
   stateManager: StateManager;
   boardModifiers: BoardModifiers;
@@ -101,10 +143,7 @@ export function constructMenuDatePickerOnChange({
   const dateFormat = stateManager.getSetting('date-format');
   const shouldLinkDates = stateManager.getSetting('link-date-to-daily-note');
   const dateTrigger = stateManager.getSetting('date-trigger');
-  const contentMatch = shouldLinkDates
-    ? '(?:\\[[^\\]]+\\]\\([^)]+\\)|\\[\\[[^\\]]+\\]\\])'
-    : '{[^}]+}';
-  const dateRegEx = new RegExp(`(^|\\s)${escapeRegExpStr(dateTrigger as string)}${contentMatch}`);
+  const existingDate = hasDate ? findCardDate(stateManager, item) : null;
 
   return (dates: Date[]) => {
     const date = dates[0];
@@ -115,8 +154,10 @@ export function constructMenuDatePickerOnChange({
 
     let titleRaw: string;
 
-    if (hasDate) {
-      titleRaw = item.data.titleRaw.replace(dateRegEx, `$1${dateTrigger}${wrappedDate}`);
+    if (existingDate) {
+      const { start, end } = existingDate;
+      const { titleRaw: oldTitle } = item.data;
+      titleRaw = `${oldTitle.slice(0, start)}${dateTrigger}${wrappedDate}${oldTitle.slice(end)}`;
     } else {
       titleRaw = `${item.data.titleRaw} ${dateTrigger}${wrappedDate}`;
     }

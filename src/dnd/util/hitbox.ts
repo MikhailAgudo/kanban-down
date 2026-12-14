@@ -247,7 +247,7 @@ export function closestCorners(entities: Entity[], target: Hitbox) {
 function centerOfRectangle(hitbox: Hitbox): Coordinates {
   return {
     x: (hitbox[0] + hitbox[2]) / 2,
-    y: (hitbox[1] + hitbox[2]) / 2,
+    y: (hitbox[1] + hitbox[3]) / 2,
   };
 }
 
@@ -302,12 +302,14 @@ export function getBestIntersect(
 }
 
 export function getElementScrollOffsets(element: HTMLElement): ScrollState {
-  const { scrollLeft, scrollTop, scrollWidth, scrollHeight, offsetWidth, offsetHeight } = element;
+  const { scrollLeft, scrollTop, scrollWidth, scrollHeight, clientWidth, clientHeight } = element;
 
   const x = scrollLeft;
   const y = scrollTop;
-  const maxX = scrollWidth - offsetWidth;
-  const maxY = scrollHeight - offsetHeight;
+  // The furthest an element can scroll is scrollWidth - clientWidth. offsetWidth
+  // also counts the scrollbar and borders, which the content can't scroll past.
+  const maxX = scrollWidth - clientWidth;
+  const maxY = scrollHeight - clientHeight;
 
   return {
     x,

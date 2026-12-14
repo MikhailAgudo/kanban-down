@@ -54,6 +54,15 @@ export function getBoardModifiers(view: KanbanView, stateManager: StateManager):
     return stateManager.updateItemContent(item, titleRaw);
   };
 
+  // A copy needs its own ID, since cards are looked up by ID while dragging,
+  // rendering and saving. It also drops the block ID: a block ID names one
+  // block in the note, so a second card with it would make links ambiguous.
+  const copyItem = (item: Item): Item =>
+    update(item, {
+      id: { $set: generateInstanceId() },
+      data: { $unset: ['blockId'] },
+    });
+
   return {
     appendItems: (path: Path, items: Item[]) => {
       stateManager.setState((boardData) => appendEntities(boardData, path, items));
@@ -153,8 +162,10 @@ export function getBoardModifiers(view: KanbanView, stateManager: StateManager):
           return update<Board>(removeEntity(boardData, path), {
             data: {
               settings: { 'list-collapse': { $set: op(collapseState) } },
+              // Added at the end, like archiving one card: "Maximum number of
+              // archived cards" removes cards from the start.
               archive: {
-                $unshift: stateManager.getSetting('archive-with-date')
+                $push: stateManager.getSetting('archive-with-date')
                   ? items.map(appendArchiveDate)
                   : items,
               },
@@ -181,8 +192,10 @@ export function getBoardModifiers(view: KanbanView, stateManager: StateManager):
             }),
             {
               data: {
+                // Added at the end, like archiving one card: "Maximum number of
+                // archived cards" removes cards from the start.
                 archive: {
-                  $unshift: stateManager.getSetting('archive-with-date')
+                  $push: stateManager.getSetting('archive-with-date')
                     ? items.map(appendArchiveDate)
                     : items,
                 },
@@ -253,11 +266,13 @@ export function getBoardModifiers(view: KanbanView, stateManager: StateManager):
     duplicateEntity: (path: Path) => {
       stateManager.setState((boardData) => {
         const entity = getEntityFromPath(boardData, path);
-        const entityWithNewID = update(entity, {
-          id: {
-            $set: generateInstanceId(),
-          },
-        });
+        const entityWithNewID =
+          entity.type === DataTypes.Lane
+            ? update(entity as Lane, {
+                id: { $set: generateInstanceId() },
+                children: { $set: (entity as Lane).children.map(copyItem) },
+              })
+            : copyItem(entity as Item);
 
         if (entity.type === DataTypes.Lane) {
           const collapseState = view.getViewState('list-collapse');

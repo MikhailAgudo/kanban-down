@@ -240,13 +240,15 @@ export class ScrollManager {
   };
 
   isDoneScrolling(side: Side, scrollState: ScrollState = this.scrollState) {
+    // With display scaling, scroll positions can be fractional and stop just short
+    // of the end, so the end counts as reached within 1px.
     switch (side) {
       case 'top':
         return scrollState.y === 0;
       case 'right':
-        return scrollState.x === scrollState.maxX;
+        return Math.abs(scrollState.maxX - scrollState.x) <= 1;
       case 'bottom':
-        return scrollState.y === scrollState.maxY;
+        return Math.abs(scrollState.maxY - scrollState.y) <= 1;
       case 'left':
         return scrollState.x === 0;
     }

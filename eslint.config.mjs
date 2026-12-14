@@ -9,7 +9,7 @@ export default defineConfig([
     ignores: ['src/docs/**', 'src/components/Editor/flatpickr/**'],
   },
   {
-    files: ['src/**/*.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx}', 'tests/**/*.{ts,tsx}'],
     extends: [js.configs.recommended, tseslint.configs.recommended, eslintReact.configs.jsx],
     languageOptions: {
       ecmaVersion: 2018,
