@@ -1,5 +1,5 @@
 import { Extension as FromMarkdownExtension, Token } from 'mdast-util-from-markdown';
-import { markdownLineEndingOrSpace } from 'micromark-util-character';
+import { asciiDigit, markdownLineEndingOrSpace } from 'micromark-util-character';
 import { Effects, Extension, State } from 'micromark-util-types';
 
 import { getSelf } from './helpers';
@@ -10,16 +10,21 @@ export function tagExtension(): Extension {
 
   function tokenize(effects: Effects, ok: State, nok: State) {
     let data = false;
+    // Obsidian rejects tags made only of numbers, such as #1984.
+    let hasNonDigit = false;
     let startMarkerCursor = 0;
     const self = this;
 
     return start;
 
+    function isWhitespace(code: number) {
+      // micromark gives tabs and line endings negative codes, which
+      // String.fromCharCode can't turn back into whitespace.
+      return markdownLineEndingOrSpace(code) || /\s/.test(String.fromCharCode(code));
+    }
+
     function start(code: number) {
-      if (
-        code !== hashCharCode ||
-        (self.previous !== null && !/\s/.test(String.fromCharCode(self.previous)))
-      ) {
+      if (code !== hashCharCode || (self.previous !== null && !isWhitespace(self.previous))) {
         return nok(code);
       }
 
@@ -59,7 +64,7 @@ export function tagExtension(): Extension {
           String.fromCharCode(code)
         )
       ) {
-        if (!data) return nok(code);
+        if (!data || !hasNonDigit) return nok(code);
         effects.exit(`${name}Target` as any);
         effects.exit(`${name}Data` as any);
         effects.exit(name as any);
@@ -68,6 +73,7 @@ export function tagExtension(): Extension {
       }
 
       data = true;
+      if (!asciiDigit(code)) hasNonDigit = true;
       effects.consume(code);
 
       return consumeTarget;

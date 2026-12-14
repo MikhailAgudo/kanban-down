@@ -160,10 +160,12 @@ export function moveEntity(
     ? transform(getEntityFromPath(root, source))
     : getEntityFromPath(root, source);
   const siblingDirection = getSiblingDirection(source, destination);
-
-  const destinationModifier = siblingDirection === SiblingDirection.After ? -1 : 0;
-
   const replacement = replace?.(getEntityFromPath(root, source));
+
+  // Removing the source shifts later siblings up by one, unless a replacement
+  // takes its place and the list keeps its length.
+  const destinationModifier = siblingDirection === SiblingDirection.After && !replacement ? -1 : 0;
+
   const removeMutation = buildRemoveMutation(source, replacement);
   const insertMutation = buildInsertMutation(
     destination,

@@ -1,8 +1,21 @@
 import { Extension as FromMarkdownExtension, Token } from 'mdast-util-from-markdown';
-import { markdownLineEnding, markdownSpace } from 'micromark-util-character';
+import {
+  asciiAlphanumeric,
+  markdownLineEnding,
+  markdownLineEndingOrSpace,
+} from 'micromark-util-character';
 import { Effects, Extension, State } from 'micromark-util-types';
 
 import { getSelf } from './helpers';
+
+const dashCharCode = '-'.charCodeAt(0);
+
+// Obsidian only reads `^id` as a block ID when it ends the line, follows
+// whitespace (or starts the line), and uses only letters, numbers and dashes.
+// Anything else, such as `E=mc^2` or `$x^2$`, is ordinary text.
+function isBlockIdChar(code: number) {
+  return asciiAlphanumeric(code) || code === dashCharCode;
+}
 
 export function blockidExtension(): Extension {
   const name = 'blockid';
@@ -11,11 +24,13 @@ export function blockidExtension(): Extension {
   function tokenize(effects: Effects, ok: State, nok: State) {
     let data = false;
     let startMarkerCursor = 0;
+    const self = this;
 
     return start;
 
     function start(code: number) {
       if (code !== startMarker.charCodeAt(startMarkerCursor)) return nok(code);
+      if (self.previous !== null && !markdownLineEndingOrSpace(self.previous)) return nok(code);
 
       effects.enter(name as any);
       effects.enter(`${name}Marker` as any);
@@ -46,10 +61,6 @@ export function blockidExtension(): Extension {
     }
 
     function consumeTarget(code: number) {
-      if (markdownSpace(code)) {
-        return nok(code);
-      }
-
       if (markdownLineEnding(code) || code === null) {
         if (!data) return nok(code);
         effects.exit(`${name}Target` as any);
@@ -57,6 +68,10 @@ export function blockidExtension(): Extension {
         effects.exit(name as any);
 
         return ok(code);
+      }
+
+      if (!isBlockIdChar(code)) {
+        return nok(code);
       }
 
       data = true;
