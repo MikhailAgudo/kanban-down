@@ -11,6 +11,9 @@ import { BaseFormat, frontmatterKey, shouldRefreshBoard } from './parsers/common
 import { getTaskStatusDone } from './parsers/helpers/inlineMetadata';
 import { defaultDateTrigger, defaultMetadataPosition, defaultTimeTrigger } from './settingHelpers';
 
+// Enough to cover several quick edits made while earlier saves are still being written.
+const maxExpectedDiskContents = 25;
+
 export class StateManager {
   onEmpty: () => void;
   getGlobalSettings: () => KanbanSettings;
@@ -26,6 +29,14 @@ export class StateManager {
   file: TFile;
   linkedFilePaths: Set<string> = new Set();
   boardFileReadVersion = 0;
+
+  /**
+   * Board markdown that can legitimately be read back from disk: the content last
+   * confirmed on disk, followed by everything this plugin has saved since. Reading
+   * one of these while the view holds newer markdown means a save is still pending,
+   * not that the file was changed elsewhere.
+   */
+  private expectedDiskContents: string[] = [];
 
   parser: BaseFormat;
 
@@ -92,6 +103,7 @@ export class StateManager {
     try {
       const board = this.getParsedBoard(md);
       view.prepareBoardView();
+      this.confirmDiskContent(md);
       this.setState(board, false);
       this.refreshLinkedFilePaths();
     } catch (e) {
@@ -166,11 +178,26 @@ export class StateManager {
         this.state
       );
       this.applyItemLineOffsets(itemLineOffsets);
+      this.expectDiskContent(markdown);
       view.requestSaveToDisk(markdown);
 
       this.viewSet.forEach((view) => {
         view.data = markdown;
       });
+    }
+  }
+
+  private confirmDiskContent(data: string) {
+    this.expectedDiskContents = [data];
+  }
+
+  private expectDiskContent(data: string) {
+    const contents = this.expectedDiskContents;
+    if (contents[contents.length - 1] === data) return;
+
+    contents.push(data);
+    if (contents.length > maxExpectedDiskContents) {
+      contents.splice(0, contents.length - maxExpectedDiskContents);
     }
   }
 
@@ -467,10 +494,16 @@ export class StateManager {
       const view = this.getAView();
       if (!view) return;
       if (view.data === data) {
+        this.confirmDiskContent(data);
         this.refreshLinkedFilePaths();
         return;
       }
 
+      // An older version of our own content: a newer save is still pending, and
+      // reparsing this would discard the edits it contains.
+      if (this.expectedDiskContents.includes(data)) return;
+
+      this.confirmDiskContent(data);
       this.viewSet.forEach((view) => {
         view.data = data;
       });

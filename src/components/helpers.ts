@@ -390,6 +390,7 @@ export function useSearchValue(
           setIsSearching(false);
           setSearchQuery('');
           setDebouncedSearchQuery('');
+          return;
         }
         setIsSearching(true);
         if (immediate) {

@@ -25,6 +25,20 @@ function makeRational(numerator: number, denominator: number): Rational | null {
   };
 }
 
+// Decimals with more places than this are rounded so sums stay within exact integer range.
+const maxDecimalPlaces = 6;
+const approximateDenominator = 10 ** maxDecimalPlaces;
+
+/** Approximate a finite number as a rational with a denominator of at most one million. */
+export function rationalFromNumber(value: number): Rational | null {
+  if (!Number.isFinite(value)) return null;
+  return makeRational(Math.round(value * approximateDenominator), approximateDenominator);
+}
+
+export function rationalToNumber(value: Rational): number {
+  return value.numerator / value.denominator;
+}
+
 export function addRationals(left: Rational, right: Rational): Rational | null {
   const commonDivisor = gcd(left.denominator, right.denominator);
   const leftMultiplier = right.denominator / commonDivisor;
@@ -45,7 +59,10 @@ function parseInteger(value: string): Rational | null {
 }
 
 function parseDecimal(value: string): Rational | null {
-  const [whole, fraction = ''] = unquote(value).split('.');
+  const unquoted = unquote(value);
+  const [whole, fraction = ''] = unquoted.split('.');
+  if (fraction.length > maxDecimalPlaces) return rationalFromNumber(Number(unquoted));
+
   const denominator = 10 ** fraction.length;
   const numerator = Number(whole + fraction);
 
@@ -97,7 +114,11 @@ export function formatRational(value: Rational, format: FractionDisplayFormat = 
     return `${numerator}/${denominator}`;
   }
 
-  const whole = Math.floor(numerator / denominator);
-  const remainder = numerator % denominator;
-  return whole === 0 ? `${remainder}/${denominator}` : `${whole} ${remainder}/${denominator}`;
+  const sign = numerator < 0 ? '-' : '';
+  const magnitude = Math.abs(numerator);
+  const whole = Math.floor(magnitude / denominator);
+  const remainder = magnitude % denominator;
+  return whole === 0
+    ? `${sign}${remainder}/${denominator}`
+    : `${sign}${whole} ${remainder}/${denominator}`;
 }
