@@ -1,12 +1,13 @@
 {
   "name": "kanban-down",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Create markdown-backed Kanban boards in Obsidian.",
   "main": "main.js",
   "scripts": {
     "typecheck": "tsc --noemit && tsc --noemit -p tests",
     "dev": "node esbuild.config.mjs",
     "build": "node esbuild.config.mjs production",
+    "deploy": "rm -rf ./dist/kanban-down && mkdir -p dist/kanban-down && cp dist/main.js dist/kanban-down && cp dist/styles.css dist/kanban-down && cp manifest.json dist/kanban-down",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

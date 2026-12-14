@@ -1,7 +1,7 @@
 {
 	"id": "kanban-down",
 	"name": "Kanban Down",
-	"version": "2.1.0",
+	"version": "2.2.0",
 	"minAppVersion": "1.4.4",
 	"description": "Create markdown-backed Kanban boards in Obsidian.",
 	"author": "Mikhail Agudo",
