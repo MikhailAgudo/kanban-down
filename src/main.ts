@@ -78,7 +78,7 @@ export default class KanbanPlugin extends Plugin {
   }
 
   onunload() {
-    this.MarkdownEditor = null;
+    this.markdownEditorClass = null;
     this.windowRegistry.forEach((reg, win) => {
       reg.viewStateReceivers.forEach((fn) => fn([]));
       this.unmount(win);
@@ -93,12 +93,20 @@ export default class KanbanPlugin extends Plugin {
     (this.app.workspace as any).unregisterHoverLinkSource(frontmatterKey);
   }
 
-  MarkdownEditor: any;
+  private markdownEditorClass: any = null;
+
+  /**
+   * Obsidian's editor class, which card and lane editors extend. Finding it means
+   * building a throwaway editor, so that waits until the first card is edited
+   * instead of slowing down Obsidian's start.
+   */
+  get MarkdownEditor(): any {
+    if (!this.markdownEditorClass) this.markdownEditorClass = getEditorClass(this.app);
+    return this.markdownEditorClass;
+  }
 
   async onload() {
     await this.loadSettings();
-
-    this.MarkdownEditor = getEditorClass(this.app);
 
     this.registerEditorSuggest(new TimeSuggest(this.app, this));
     this.registerEditorSuggest(new DateSuggest(this.app, this));

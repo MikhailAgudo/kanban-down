@@ -1,5 +1,5 @@
 {
-  "name": "obsidian-kanban",
+  "name": "kanban-down",
   "version": "2.1.0",
   "description": "Create markdown-backed Kanban boards in Obsidian.",
   "main": "main.js",
@@ -46,6 +46,7 @@
     "prettier": "^3.1.1",
     "tslib": "^2.6.2",
     "typescript": "^5.3.3",
+    "typescript-eslint": "^8.0.0",
     "vitest": "^5.1.2",
     "yaml": "^2.9.1"
   },
@@ -79,7 +80,6 @@
     "react-dom": "npm:@preact/compat",
     "react-fast-compare": "^3.2.2",
     "rrule": "^2.8.1",
-    "typescript-eslint": "^8.0.0",
     "unist-util-visit": "^4.1.0"
   },
   "importSort": {

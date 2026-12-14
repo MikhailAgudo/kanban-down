@@ -47,7 +47,7 @@ export default defineConfig({
         'src/parsers/**': { lines: 79, statements: 76, functions: 86, branches: 62 },
         'src/helpers/**': { lines: 68, statements: 66, functions: 77, branches: 63 },
         'src/models/**': { lines: 100, statements: 100, functions: 100, branches: 100 },
-        'src/StateManager.ts': { lines: 89, statements: 87, functions: 85, branches: 86 },
+        'src/StateManager.ts': { lines: 91, statements: 89, functions: 87, branches: 88 },
       },
     },
   },

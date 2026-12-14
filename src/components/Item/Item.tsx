@@ -41,6 +41,7 @@ export interface ItemInnerProps {
 
 const ItemInner = memo(function ItemInner({ item, ...props }: ItemInnerProps) {
   const entityManager = useContext(EntityManagerContext);
+  const { view } = useContext(KanbanContext);
   const [hasBeenVisible, setHasBeenVisible] = useState(
     () => item.data.forceEditMode || (entityManager?.isVisible ?? true)
   );
@@ -66,9 +67,20 @@ const ItemInner = memo(function ItemInner({ item, ...props }: ItemInnerProps) {
   }, [item.data.forceEditMode]);
 
   if (!hasBeenVisible && !item.data.forceEditMode) {
+    // A card drawn before (for example before it moved to another lane) keeps the
+    // height it had, so the lane doesn't shrink and grow while the card waits.
+    const lastHeight = view?.previewCache.get(item.id)?.lastRefHeight ?? -1;
     return (
       <div className={c('item-content-wrapper')} aria-hidden="true">
-        <div className={c('item-title-wrapper')} style={{ minHeight: '2.5em' }} />
+        {lastHeight > 0 ? (
+          <div className={c('item-title-wrapper')}>
+            <div className={c('item-title')}>
+              <div className={c('item-markdown')} style={{ height: `${lastHeight}px` }} />
+            </div>
+          </div>
+        ) : (
+          <div className={c('item-title-wrapper')} style={{ minHeight: '2.5em' }} />
+        )}
       </div>
     );
   }

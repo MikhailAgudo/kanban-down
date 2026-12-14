@@ -199,8 +199,6 @@ export class BasicMarkdownRenderer extends Component {
 
   async render() {
     const markdown = this.markdown;
-    const sourceLineOffset = this.sourceLineOffset;
-    const sourceLineEnd = this.sourceLineEnd;
     const renderCapability = this.renderCapability;
 
     this.containerEl.empty();
@@ -213,10 +211,7 @@ export class BasicMarkdownRenderer extends Component {
       this
     );
 
-    this.renderPending =
-      markdown !== this.markdown ||
-      sourceLineOffset !== this.sourceLineOffset ||
-      sourceLineEnd !== this.sourceLineEnd;
+    this.renderPending = markdown !== this.markdown;
     renderCapability.resolve();
     if (!(this.view as any)?._loaded || !(this as any)._loaded) return;
     this.hasRendered = true;
@@ -300,21 +295,27 @@ export class BasicMarkdownRenderer extends Component {
     }
   }
 
+  /**
+   * Shows `markdown`, the card's text, which starts and ends on the given lines of
+   * the board file. When only the lines changed (a card above it was added, moved
+   * or grew), the card isn't drawn again: the lines are kept in the container's
+   * `data-kanban-source-line-*` attributes, where inline plugins read them when
+   * they need them.
+   */
   set(
     markdown: string,
     sourceLineOffset: number = this.sourceLineOffset,
     sourceLineEnd: number = this.sourceLineEnd
   ) {
-    if (
-      markdown !== this.markdown ||
-      sourceLineOffset !== this.sourceLineOffset ||
-      sourceLineEnd !== this.sourceLineEnd
-    ) {
-      this.markdown = markdown;
+    if (sourceLineOffset !== this.sourceLineOffset || sourceLineEnd !== this.sourceLineEnd) {
       this.sourceLineOffset = sourceLineOffset;
       this.sourceLineEnd = sourceLineEnd;
       this.containerEl.dataset.kanbanSourceLineStart = String(sourceLineOffset);
       this.containerEl.dataset.kanbanSourceLineEnd = String(sourceLineEnd);
+    }
+
+    if (markdown !== this.markdown) {
+      this.markdown = markdown;
       this.renderPending = true;
       if (this.isVisible && (this as any)._loaded) void this.renderPendingChanges();
     }
@@ -466,7 +467,7 @@ export const MarkdownRenderer = memo(function MarkdownPreviewRenderer({
     )
       return;
 
-    preview.renderCapability.resolve();
+    if (markdownString !== preview.markdown) preview.renderCapability.resolve();
 
     preview.set(markdownString, sourceLineOffset, sourceLineEnd);
   }, [markdownString, sourceLineOffset, sourceLineEnd]);

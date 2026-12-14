@@ -37,10 +37,16 @@ export class StateManager {
 
   /**
    * What the board read from each linked note when it was last parsed, by path: the
-   * note's values for the "metadata-keys" setting. Embedded notes are left out, since
-   * a card shows all of an embedded note.
+   * note's values for the "metadata-keys" setting. Notes the board only embeds are
+   * left out, since the board reads nothing from them.
    */
   private linkedFileData: Map<string, string> = new Map();
+
+  /**
+   * Notes the board embeds but never links to, by path. Parsing reads nothing from
+   * them, and Obsidian redraws an embed by itself when its note changes.
+   */
+  private embeddedOnlyFilePaths: Set<string> = new Set();
 
   /**
    * Board markdown that can legitimately be read back from disk: the content last
@@ -126,6 +132,7 @@ export class StateManager {
   private collectLinkedFiles() {
     const files = new Map<string, TFile>();
     const embedded = new Set<string>();
+    const linked = new Set<string>();
     const metadataCache = this.app.metadataCache;
     const fileCache = metadataCache.getFileCache(this.file);
 
@@ -133,7 +140,7 @@ export class StateManager {
       const target = metadataCache.getFirstLinkpathDest(getLinkpath(linkpath), this.file.path);
       if (!target) return;
       files.set(target.path, target);
-      if (isEmbed) embedded.add(target.path);
+      (isEmbed ? embedded : linked).add(target.path);
     };
 
     for (const link of fileCache?.links ?? []) addLink(link.link, false);
@@ -148,16 +155,17 @@ export class StateManager {
     this.state?.children.forEach((lane) => lane.children.forEach(addItemFile));
     this.state?.data.archive.forEach(addItemFile);
 
-    return { files, embedded };
+    return { files, embedded, linked };
   }
 
   refreshLinkedFilePaths() {
-    const { files, embedded } = this.collectLinkedFiles();
+    const { files, embedded, linked } = this.collectLinkedFiles();
     this.linkedFilePaths = new Set(files.keys());
     this.linkedFileData = new Map();
+    this.embeddedOnlyFilePaths = new Set([...embedded].filter((path) => !linked.has(path)));
 
     files.forEach((file, path) => {
-      if (embedded.has(path)) return;
+      if (!linked.has(path)) return;
       const data = this.readLinkedFileData(file);
       if (data !== null) this.linkedFileData.set(path, data);
     });
@@ -183,6 +191,15 @@ export class StateManager {
   isLinkedFileUnchanged(file: TFile) {
     const before = this.linkedFileData.get(file.path);
     return before !== undefined && before === this.readLinkedFileData(file);
+  }
+
+  /**
+   * Whether the board only embeds `file`. Re-reading the board for it would change
+   * nothing on screen: a card's text stays the same, so its Markdown isn't drawn
+   * again, and Obsidian updates the embed itself.
+   */
+  isOnlyEmbedded(file: TFile) {
+    return this.embeddedOnlyFilePaths.has(file.path);
   }
 
   isMetadataChangeRelevant(filePath: string, previousPath?: string) {
@@ -522,15 +539,80 @@ export class StateManager {
   }
 
   /**
-   * Re-reads the board after linked notes changed. Pass the notes that changed to skip
-   * the work when none of them changes what the board shows. Without them, as after a
-   * rename, the board is always re-read.
+   * Updates the board after linked notes changed. Pass the notes that changed: notes
+   * whose shown values are the same, and notes the board only embeds, are skipped, and
+   * for known linked notes only the cards that mention them are read again. Without
+   * them, as after a rename, the whole board is read again.
    */
   onFileMetadataChange(changedFiles?: TFile[]) {
-    if (changedFiles?.every((file) => this.isLinkedFileUnchanged(file))) {
+    if (!changedFiles) {
+      void this.reparseBoardFromMd();
       return;
     }
-    this.reparseBoardFromMd();
+
+    const changed = changedFiles.filter(
+      (file) => !this.isOnlyEmbedded(file) && !this.isLinkedFileUnchanged(file)
+    );
+    if (!changed.length) return;
+
+    // A note the board hasn't read before (for example one just created for a link
+    // that pointed nowhere) can change where links lead, so read the whole board.
+    if (this.hasError() || changed.some((file) => !this.linkedFileData.has(file.path))) {
+      void this.reparseBoardFromMd();
+      return;
+    }
+
+    this.refreshCardsMentioning(changed);
+  }
+
+  /**
+   * Reads again only the cards whose text mentions one of `files`, the way an edit
+   * reads a card. Parsing a card reads a linked note only for the values it shows,
+   * so every other card stays exactly as it is.
+   */
+  private refreshCardsMentioning(files: TFile[]) {
+    // Links name a note by its file name, maybe with a folder or an alias, and
+    // Markdown links may encode it (Deep%20note.md). Matching more cards than needed
+    // only costs time.
+    const names = new Set<string>();
+    for (const file of files) {
+      names.add(file.basename.toLowerCase());
+      names.add(encodeURI(file.basename).toLowerCase());
+    }
+    const mentionsAFile = (item: Item) => {
+      const text = item.data.titleRaw.toLowerCase();
+      for (const name of names) if (text.includes(name)) return true;
+      return false;
+    };
+    const refresh = (item: Item) =>
+      mentionsAFile(item) ? this.parser.updateItemContent(item, item.data.titleRaw) : item;
+
+    try {
+      const children = this.state.children.map((lane) => {
+        const items = lane.children.map(refresh);
+        return items.every((item, index) => item === lane.children[index])
+          ? lane
+          : { ...lane, children: items };
+      });
+      const archive = this.state.data.archive.map(refresh);
+      const unchanged =
+        children.every((lane, index) => lane === this.state.children[index]) &&
+        archive.every((item, index) => item === this.state.data.archive[index]);
+
+      if (!unchanged) {
+        this.setState({ ...this.state, children, data: { ...this.state.data, archive } }, false);
+      }
+    } catch (e) {
+      console.error(e);
+      void this.reparseBoardFromMd();
+      return;
+    }
+
+    for (const file of files) {
+      const data = this.readLinkedFileData(file);
+      if (data === null) this.linkedFileData.delete(file.path);
+      else this.linkedFileData.set(file.path, data);
+    }
   }
 
   async onFileContentChange() {
