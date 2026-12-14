@@ -54,10 +54,13 @@ function DraggableLaneRaw({
   const insertionMethod = stateManager.useSetting('new-card-insertion-method');
   const quantityUnit = stateManager.useSetting('card-quantity-unit');
   const quantityFractionFormat = stateManager.useSetting('card-quantity-fraction-format');
-  const quantityTotal = quantityUnit ? sumLaneQuantities(lane.children, quantityUnit) : null;
-  const formattedQuantityTotal = quantityTotal
-    ? `${formatRational(quantityTotal, quantityFractionFormat || 'mixed')} ${quantityUnit.trim()}`
-    : null;
+  // Lanes re-render during drags, so only sum the cards again when they change.
+  const formattedQuantityTotal = useMemo(() => {
+    const quantityTotal = quantityUnit ? sumLaneQuantities(lane.children, quantityUnit) : null;
+    return quantityTotal
+      ? `${formatRational(quantityTotal, quantityFractionFormat || 'mixed')} ${quantityUnit.trim()}`
+      : null;
+  }, [lane.children, quantityUnit, quantityFractionFormat]);
   const laneStyles = useMemo(
     () =>
       !(isCollapsed && collapseDir === 'horizontal') && (fullWidth || laneWidth)

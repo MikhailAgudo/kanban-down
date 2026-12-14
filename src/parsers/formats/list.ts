@@ -74,6 +74,29 @@ function getMarkdownLinkDate(
   return { date, start };
 }
 
+// Where each line break is in the last Markdown parsed. Every card of a board is
+// parsed against the same text, so this is worked out once per parse.
+let lineBreakIndex: { md: string; positions: number[] } | null = null;
+
+/** The number of line breaks in `md` before `offset`, i.e. the 0-based line it's on. */
+export function countLineBreaksBefore(md: string, offset: number) {
+  if (lineBreakIndex?.md !== md) {
+    const positions: number[] = [];
+    for (let i = md.indexOf('\n'); i !== -1; i = md.indexOf('\n', i + 1)) positions.push(i);
+    lineBreakIndex = { md, positions };
+  }
+
+  const { positions } = lineBreakIndex;
+  let low = 0;
+  let high = positions.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (positions[mid] < offset) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
 export function listItemToItemData(stateManager: StateManager, md: string, item: TaskItem) {
   const moveTags = stateManager.getSetting('move-tags');
   const moveDates = stateManager.getSetting('move-dates');
@@ -90,7 +113,7 @@ export function listItemToItemData(stateManager: StateManager, md: string, item:
       ? getNodeContentBoundary(endNode).end
       : endNode.position.end.offset;
   const itemBoundary: ContentBoundary = { start, end };
-  const sourceLineOffset = md.slice(0, itemBoundary.start).split('\n').length - 1;
+  const sourceLineOffset = countLineBreaksBefore(md, itemBoundary.start);
 
   let itemContent = getStringFromBoundary(md, itemBoundary);
 

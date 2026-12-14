@@ -542,12 +542,12 @@ export default class KanbanPlugin extends Plugin {
         pendingFileChanges.clear();
 
         this.stateManagers.forEach((manager) => {
-          const shouldRefresh = files.some(
+          const relevantFiles = files.filter(
             (file) =>
               manager.file.path !== file.path && manager.isMetadataChangeRelevant(file.path)
           );
-          if (shouldRefresh) {
-            manager.onFileMetadataChange();
+          if (relevantFiles.length) {
+            manager.onFileMetadataChange(relevantFiles);
           }
         });
       },

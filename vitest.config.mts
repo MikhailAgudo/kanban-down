@@ -44,10 +44,10 @@ export default defineConfig({
       // these places needs tests to keep the numbers up. When tests raise coverage,
       // raise these numbers to match. There's no goal for the UI.
       thresholds: {
-        'src/parsers/**': { lines: 77, statements: 73, functions: 84, branches: 60 },
-        'src/helpers/**': { lines: 68, statements: 65, functions: 77, branches: 63 },
+        'src/parsers/**': { lines: 79, statements: 76, functions: 86, branches: 62 },
+        'src/helpers/**': { lines: 68, statements: 66, functions: 77, branches: 63 },
         'src/models/**': { lines: 100, statements: 100, functions: 100, branches: 100 },
-        'src/StateManager.ts': { lines: 88, statements: 86, functions: 83, branches: 86 },
+        'src/StateManager.ts': { lines: 89, statements: 87, functions: 85, branches: 86 },
       },
     },
   },

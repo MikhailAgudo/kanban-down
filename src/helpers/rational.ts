@@ -73,16 +73,28 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+const quantityPatterns = new Map<string, RegExp>();
+
+/** The pattern for a quantity followed by `unit`, built once per unit. */
+function getQuantityPattern(unit: string): RegExp {
+  let pattern = quantityPatterns.get(unit);
+  if (!pattern) {
+    const integer = '(?:`\\d+`|\\d+)';
+    const decimal = '(?:`\\d+(?:\\.\\d+)?`|\\d+(?:\\.\\d+)?)';
+    pattern = new RegExp(
+      `^\\s*(?:(${integer})\\s+(${integer})\\s*\\/\\s*(${integer})|(${integer})\\s*\\/\\s*(${integer})|(${decimal}))\\s*${escapeRegExp(unit)}(?=$|\\s|[.,;:!?)}\\]])`
+    );
+    quantityPatterns.set(unit, pattern);
+  }
+  return pattern;
+}
+
 /** Parse a quantity only when it appears at the start of a card and is followed by its unit. */
 export function parseLeadingQuantity(text: string, configuredUnit: string): Rational | null {
   const unit = configuredUnit.trim();
   if (!unit) return null;
 
-  const integer = '(?:`\\d+`|\\d+)';
-  const decimal = '(?:`\\d+(?:\\.\\d+)?`|\\d+(?:\\.\\d+)?)';
-  const pattern = new RegExp(
-    `^\\s*(?:(${integer})\\s+(${integer})\\s*\\/\\s*(${integer})|(${integer})\\s*\\/\\s*(${integer})|(${decimal}))\\s*${escapeRegExp(unit)}(?=$|\\s|[.,;:!?)}\\]])`
-  );
+  const pattern = getQuantityPattern(unit);
   const match = pattern.exec(text);
 
   if (!match) return null;

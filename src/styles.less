@@ -715,12 +715,9 @@ button.kanban-plugin__new-item-button {
   background: var(--background-primary);
 }
 
-@supports (content-visibility: auto) and (contain-intrinsic-block-size: auto 3rem) {
-  .kanban-plugin__item > .kanban-plugin__item-content-wrapper {
-    content-visibility: auto;
-    contain-intrinsic-block-size: auto 3rem;
-  }
-}
+// Don't put content-visibility: auto on cards. Chromium re-checks every such element
+// on every frame anywhere in the window, which slowed caret movement in other notes
+// while a large board was open. Cards already render their content lazily.
 
 .kanban-plugin__item-title-wrapper {
   background: var(--background-primary);

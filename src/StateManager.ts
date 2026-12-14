@@ -7,7 +7,12 @@ import { KanbanSettings, SettingRetrievers } from './Settings';
 import { getDefaultDateFormat, getDefaultTimeFormat } from './components/helpers';
 import { Board, BoardTemplate, Item } from './components/types';
 import { ListFormat } from './parsers/List';
-import { BaseFormat, frontmatterKey, shouldRefreshBoard } from './parsers/common';
+import {
+  BaseFormat,
+  frontmatterKey,
+  getLinkedPageMetadata,
+  shouldRefreshBoard,
+} from './parsers/common';
 import { getTaskStatusDone } from './parsers/helpers/inlineMetadata';
 import { defaultDateTrigger, defaultMetadataPosition, defaultTimeTrigger } from './settingHelpers';
 
@@ -29,6 +34,13 @@ export class StateManager {
   file: TFile;
   linkedFilePaths: Set<string> = new Set();
   boardFileReadVersion = 0;
+
+  /**
+   * What the board read from each linked note when it was last parsed, by path: the
+   * note's values for the "metadata-keys" setting. Embedded notes are left out, since
+   * a card shows all of an embedded note.
+   */
+  private linkedFileData: Map<string, string> = new Map();
 
   /**
    * Board markdown that can legitimately be read back from disk: the content last
@@ -111,37 +123,66 @@ export class StateManager {
     }
   }
 
-  private collectLinkedFilePaths() {
-    const paths = new Set<string>();
+  private collectLinkedFiles() {
+    const files = new Map<string, TFile>();
+    const embedded = new Set<string>();
     const metadataCache = this.app.metadataCache;
     const fileCache = metadataCache.getFileCache(this.file);
 
-    for (const link of [...(fileCache?.links ?? []), ...(fileCache?.embeds ?? [])]) {
-      const target = metadataCache.getFirstLinkpathDest(getLinkpath(link.link), this.file.path);
-      if (target) paths.add(target.path);
-    }
+    const addLink = (linkpath: string, isEmbed: boolean) => {
+      const target = metadataCache.getFirstLinkpathDest(getLinkpath(linkpath), this.file.path);
+      if (!target) return;
+      files.set(target.path, target);
+      if (isEmbed) embedded.add(target.path);
+    };
+
+    for (const link of fileCache?.links ?? []) addLink(link.link, false);
+    for (const embed of fileCache?.embeds ?? []) addLink(embed.link, true);
 
     const addItemFile = (item: Item) => {
       const { file, fileAccessor } = item.data.metadata;
-      if (file) paths.add(file.path);
-
-      if (fileAccessor) {
-        const target = metadataCache.getFirstLinkpathDest(
-          getLinkpath(fileAccessor.target),
-          this.file.path
-        );
-        if (target) paths.add(target.path);
-      }
+      if (file) files.set(file.path, file);
+      if (fileAccessor) addLink(fileAccessor.target, !!fileAccessor.isEmbed);
     };
 
     this.state?.children.forEach((lane) => lane.children.forEach(addItemFile));
     this.state?.data.archive.forEach(addItemFile);
 
-    return paths;
+    return { files, embedded };
   }
 
   refreshLinkedFilePaths() {
-    this.linkedFilePaths = this.collectLinkedFilePaths();
+    const { files, embedded } = this.collectLinkedFiles();
+    this.linkedFilePaths = new Set(files.keys());
+    this.linkedFileData = new Map();
+
+    files.forEach((file, path) => {
+      if (embedded.has(path)) return;
+      const data = this.readLinkedFileData(file);
+      if (data !== null) this.linkedFileData.set(path, data);
+    });
+  }
+
+  private readLinkedFileData(file: TFile): string | null {
+    try {
+      // A metadata value can be a linked file, which refers back to the whole vault.
+      return JSON.stringify(getLinkedPageMetadata(this, file), (_key, value) =>
+        value instanceof TFile ? value.path : value
+      );
+    } catch {
+      // A value that can't be written out counts as changed.
+      return null;
+    }
+  }
+
+  /**
+   * Whether the board stays the same after `file`, a note it links, changed. Parsing
+   * reads only the note's "metadata-keys" values, so typing in the note's body
+   * changes nothing on the board.
+   */
+  isLinkedFileUnchanged(file: TFile) {
+    const before = this.linkedFileData.get(file.path);
+    return before !== undefined && before === this.readLinkedFileData(file);
   }
 
   isMetadataChangeRelevant(filePath: string, previousPath?: string) {
@@ -480,7 +521,15 @@ export class StateManager {
     );
   }
 
-  onFileMetadataChange() {
+  /**
+   * Re-reads the board after linked notes changed. Pass the notes that changed to skip
+   * the work when none of them changes what the board shows. Without them, as after a
+   * rename, the board is always re-read.
+   */
+  onFileMetadataChange(changedFiles?: TFile[]) {
+    if (changedFiles?.every((file) => this.isLinkedFileUnchanged(file))) {
+      return;
+    }
     this.reparseBoardFromMd();
   }
 

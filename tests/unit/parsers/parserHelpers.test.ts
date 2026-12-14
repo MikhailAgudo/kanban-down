@@ -1,5 +1,6 @@
 import { Item } from 'src/components/types';
 import { laneTitleWithMaxItems } from 'src/helpers';
+import { countLineBreaksBefore } from 'src/parsers/formats/list';
 import {
   addBlockId,
   dedentNewLines,
@@ -187,5 +188,37 @@ describe('hiding tags and dates from the card body', () => {
       'Buy rope',
       'from the market',
     ]);
+  });
+});
+
+describe('the line a card starts on', () => {
+  // Each card records the line it was read from, so inline plugins can edit the
+  // right line of the file. Expected values are counted by hand.
+  const md = 'first\nsecond\n\nfourth';
+
+  it('counts the line breaks before a position', () => {
+    expect(countLineBreaksBefore(md, 0)).toBe(0);
+    expect(countLineBreaksBefore(md, 3)).toBe(0);
+    expect(countLineBreaksBefore(md, 6)).toBe(1);
+    expect(countLineBreaksBefore(md, 13)).toBe(2);
+    expect(countLineBreaksBefore(md, 14)).toBe(3);
+    expect(countLineBreaksBefore(md, md.length)).toBe(3);
+  });
+
+  it('puts a position on a line break on the line that break ends', () => {
+    expect(countLineBreaksBefore(md, 5)).toBe(0);
+    expect(countLineBreaksBefore(md, 12)).toBe(1);
+  });
+
+  it('counts Windows line endings once', () => {
+    expect(countLineBreaksBefore('a\r\nb\r\nc', 6)).toBe(2);
+  });
+
+  it('gives the right answer for each text when called with different texts in turn', () => {
+    const other = '\n\n\n\nx';
+    expect(countLineBreaksBefore(md, 14)).toBe(3);
+    expect(countLineBreaksBefore(other, 4)).toBe(4);
+    expect(countLineBreaksBefore(md, 6)).toBe(1);
+    expect(countLineBreaksBefore('no breaks', 5)).toBe(0);
   });
 });

@@ -1,3 +1,4 @@
+import update from 'immutability-helper';
 import { describe, expect, it, vi } from 'vitest';
 
 import { boardMarkdown, cardTexts } from '../../support/kanban';
@@ -50,6 +51,34 @@ describe('lane totals', () => {
       b.modifiers.updateItem([0, 2], b.stateManager.updateItemContent(b.card(0, 2), '1 lb torch'))
     );
     expect(laneTotals(b.root)).toEqual(['4 1/2 lb', null]);
+  });
+
+  it('shows the total in the new unit when the board’s unit changes', async () => {
+    const b = await renderBoard(
+      boardMarkdown(
+        { Pack: ['- [ ] 2 lb rope', '- [ ] 3 kg tent', '- [ ] 1 lb rations'] },
+        { settings: { 'kanban-plugin': 'board', 'card-quantity-unit': 'lb' } as never }
+      )
+    );
+    expect(laneTotals(b.root)).toEqual(['3 lb']);
+
+    const settings = { ...b.board.data.settings, 'card-quantity-unit': 'kg' };
+    await b.update(() =>
+      b.stateManager.setState(update(b.board, { data: { settings: { $set: settings } } }))
+    );
+    expect(laneTotals(b.root)).toEqual(['3 kg']);
+  });
+
+  it('re-formats the total when the board’s fraction format changes', async () => {
+    const b = await renderBoard(inventory());
+    const settings = {
+      ...b.board.data.settings,
+      'card-quantity-fraction-format': 'improper' as const,
+    };
+    await b.update(() =>
+      b.stateManager.setState(update(b.board, { data: { settings: { $set: settings } } }))
+    );
+    expect(laneTotals(b.root)).toEqual(['7/2 lb', null]);
   });
 
   it('hides the total while the list title is edited, and shows it again after', async () => {

@@ -71,6 +71,13 @@ describe('parseLeadingQuantity', () => {
     });
   });
 
+  it('reads each unit right when several units are used in turn', () => {
+    expect(fraction(parseLeadingQuantity('2 lb rope', 'lb'))).toBe('2/1');
+    expect(parseLeadingQuantity('2 lb rope', 'kg')).toBeNull();
+    expect(fraction(parseLeadingQuantity('3 kg tent', 'kg'))).toBe('3/1');
+    expect(parseLeadingQuantity('3 kg tent', 'lb')).toBeNull();
+  });
+
   it('treats regular-expression characters in the unit literally', () => {
     expect(fraction(parseLeadingQuantity('3 c.p. coins', 'c.p.'))).toBe('3/1');
     expect(parseLeadingQuantity('3 cxpx coins', 'c.p.')).toBeNull();
