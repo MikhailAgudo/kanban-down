@@ -1,8 +1,6 @@
-import { TFile } from 'obsidian';
 import { KanbanSettings } from 'src/Settings';
 import { Nestable } from 'src/dnd/types';
 import { InlineField } from 'src/parsers/helpers/inlineMetadata';
-import { FileAccessor } from 'src/parsers/helpers/parser';
 
 export enum LaneSort {
   TitleAsc,
@@ -50,30 +48,12 @@ export interface DateColor {
   backgroundColor?: string;
 }
 
-export type PageDataValue =
-  | string
-  | number
-  | Array<string | number>
-  | { [k: string]: PageDataValue };
-
-export interface PageData extends DataKey {
-  value: PageDataValue;
-}
-
-export interface FileMetadata {
-  [k: string]: PageData;
-}
-
 export interface ItemMetadata {
   dateStr?: string;
   date?: moment.Moment;
   timeStr?: string;
   time?: moment.Moment;
   tags?: string[];
-  fileAccessor?: FileAccessor;
-  file?: TFile | null;
-  fileMetadata?: FileMetadata;
-  fileMetadataOrder?: string[];
   inlineMetadata?: InlineField[];
 }
 
@@ -92,7 +72,7 @@ export interface ItemData {
 
 export interface ErrorReport {
   description: string;
-  stack: string;
+  stack?: string;
 }
 
 export interface BoardData {
@@ -106,19 +86,13 @@ export interface BoardData {
 export type Item = Nestable<ItemData>;
 export type Lane = Nestable<LaneData, Item>;
 export type Board = Nestable<BoardData, Lane>;
-export type MetadataSetting = Nestable<DataKey>;
 export type TagColorSetting = Nestable<TagColor>;
-export type TagSortSetting = Nestable<TagSort>;
-export type DateColorSetting = Nestable<DateColor>;
 
 export const DataTypes = {
   Item: 'item',
   Lane: 'lane',
   Board: 'board',
-  MetadataSetting: 'metadata-setting',
   TagColorSetting: 'tag-color',
-  TagSortSetting: 'tag-sort',
-  DateColorSetting: 'date-color',
 };
 
 export const ItemTemplate = {
@@ -137,29 +111,10 @@ export const BoardTemplate = {
   type: DataTypes.Board,
 };
 
-export const MetadataSettingTemplate = {
-  accepts: [DataTypes.MetadataSetting],
-  type: DataTypes.MetadataSetting,
-  children: [] as any[],
-};
-
-export const TagSortSettingTemplate = {
-  accepts: [DataTypes.TagSortSetting],
-  type: DataTypes.TagSortSetting,
-  children: [] as any[],
-};
-
 // TODO: all this is unecessary because these aren't sortable
 export const TagColorSettingTemplate = {
   accepts: [] as string[],
   type: DataTypes.TagColorSetting,
-  children: [] as any[],
-};
-
-// TODO: all this is unecessary because these aren't sortable
-export const DateColorSettingTemplate = {
-  accepts: [] as string[],
-  type: DataTypes.DateColorSetting,
   children: [] as any[],
 };
 

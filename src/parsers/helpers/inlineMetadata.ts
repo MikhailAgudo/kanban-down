@@ -48,10 +48,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
-import { TFile } from 'obsidian';
+import { App, TFile } from 'obsidian';
 import { RRule } from 'rrule';
 import { Item } from 'src/components/types';
 import { t } from 'src/lang/helpers';
+import { getCommunityPlugin, getEditorSuggests } from 'src/obsidianInternals';
 
 export enum Priority {
   Highest = '0',
@@ -82,33 +83,6 @@ export const DEFAULT_SYMBOLS = {
   idSymbol: '🆔',
 } as const;
 
-export function lableToIcon(label: string, value: any) {
-  switch (label) {
-    case 'priority':
-      return priorityToIcon(value);
-    case 'start':
-      return DEFAULT_SYMBOLS.startDateSymbol;
-    case 'created':
-      return DEFAULT_SYMBOLS.createdDateSymbol;
-    case 'scheduled':
-      return DEFAULT_SYMBOLS.scheduledDateSymbol;
-    case 'due':
-      return DEFAULT_SYMBOLS.dueDateSymbol;
-    case 'completion':
-      return DEFAULT_SYMBOLS.doneDateSymbol;
-    case 'cancelled':
-      return DEFAULT_SYMBOLS.cancelledDateSymbol;
-    case 'repeat':
-      return DEFAULT_SYMBOLS.recurrenceSymbol;
-    case 'dependsOn':
-      return DEFAULT_SYMBOLS.dependsOnSymbol;
-    case 'id':
-      return DEFAULT_SYMBOLS.idSymbol;
-  }
-
-  return label;
-}
-
 export function lableToName(label: string) {
   switch (label) {
     case 'priority':
@@ -136,22 +110,6 @@ export function lableToName(label: string) {
   return label;
 }
 
-export function priorityToIcon(p: Priority) {
-  switch (p) {
-    case Priority.Highest:
-      return DEFAULT_SYMBOLS.prioritySymbols.Highest;
-    case Priority.High:
-      return DEFAULT_SYMBOLS.prioritySymbols.High;
-    case Priority.Medium:
-      return DEFAULT_SYMBOLS.prioritySymbols.Medium;
-    case Priority.Low:
-      return DEFAULT_SYMBOLS.prioritySymbols.Low;
-    case Priority.Lowest:
-      return DEFAULT_SYMBOLS.prioritySymbols.Lowest;
-  }
-  return null;
-}
-
 export function iconToPriority(icon: string) {
   switch (icon) {
     case DEFAULT_SYMBOLS.prioritySymbols.Highest:
@@ -168,22 +126,16 @@ export function iconToPriority(icon: string) {
   return null;
 }
 
-export function getTasksPlugin() {
-  if (!(app as any).plugins.enabledPlugins.has('obsidian-tasks-plugin')) {
-    return null;
-  }
-
-  return (app as any).plugins.plugins['obsidian-tasks-plugin'];
+function getTasksPlugin(app: App) {
+  return getCommunityPlugin(app, 'obsidian-tasks-plugin');
 }
 
-function getTasksPluginSettings() {
-  return (app as any).workspace.editorSuggest.suggests.find(
-    (s: any) => s.settings && s.settings.taskFormat
-  )?.settings;
+function getTasksPluginSettings(app: App) {
+  return getEditorSuggests(app).find((s: any) => s.settings && s.settings.taskFormat)?.settings;
 }
 
-export function getTaskStatusDone(): string {
-  const settings = getTasksPluginSettings();
+export function getTaskStatusDone(app: App): string {
+  const settings = getTasksPluginSettings(app);
   const statuses = settings?.statusSettings;
   if (!statuses) return 'x';
 
@@ -194,12 +146,12 @@ export function getTaskStatusDone(): string {
   return done.symbol;
 }
 
-export function getTaskStatusPreDone(): string {
-  const settings = getTasksPluginSettings();
+export function getTaskStatusPreDone(app: App): string {
+  const settings = getTasksPluginSettings(app);
   const statuses = settings?.statusSettings;
   if (!statuses) return ' ';
 
-  const done = getTaskStatusDone();
+  const done = getTaskStatusDone(app);
 
   let preDone = statuses.coreStatuses?.find((s: any) => s.nextStatusSymbol === done);
   if (!preDone) preDone = statuses.customStatuses?.find((s: any) => s.nextStatusSymbol === done);
@@ -208,14 +160,14 @@ export function getTaskStatusPreDone(): string {
   return preDone.symbol;
 }
 
-export function toggleTaskString(item: string, file: TFile): string | null {
-  const plugin = getTasksPlugin();
+export function toggleTaskString(app: App, item: string, file: TFile): string | null {
+  const plugin = getTasksPlugin(app);
   if (!plugin) return null;
   return plugin.apiV1?.executeToggleTaskDoneCommand?.(item, file.path) ?? null;
 }
 
-export function toggleTask(item: Item, file: TFile): [string[], string[], number] | null {
-  const plugin = getTasksPlugin();
+export function toggleTask(app: App, item: Item, file: TFile): [string[], string[], number] | null {
+  const plugin = getTasksPlugin(app);
   if (!plugin) {
     return null;
   }
@@ -223,7 +175,7 @@ export function toggleTask(item: Item, file: TFile): [string[], string[], number
   const prefix = `- [${item.data.checkChar}] `;
   const originalLines = item.data.titleRaw.split(/\n\r?/g);
 
-  const taskSettings = getTasksPluginSettings();
+  const taskSettings = getTasksPluginSettings(app);
   const recurrenceOnNextLine = !!taskSettings?.recurrenceOnNextLine;
 
   let which = 0;
@@ -393,7 +345,8 @@ function extractSpecialTaskFields(line: string): InlineField[] {
     let value = match[1];
     let end = match.index + match[0].length;
 
-    if (key === 'priority') value = iconToPriority(value);
+    // The regex matches only the five priority icons, which all have a priority.
+    if (key === 'priority') value = iconToPriority(value) ?? value;
     else if (key === 'repeat') {
       const originalLen = value.length;
       value = RRule.fromText(value).toText();
@@ -414,11 +367,12 @@ function extractSpecialTaskFields(line: string): InlineField[] {
 }
 
 export function extractInlineFields(
+  app: App,
   line: string,
   includeTaskFields: boolean = false
 ): InlineField[] | null {
-  const dv = getDataviewPlugin();
-  const tasks = getTasksPlugin();
+  const dv = getCommunityPlugin(app, 'dataview');
+  const tasks = getTasksPlugin(app);
 
   let fields: InlineField[] = [];
   if (dv) {
@@ -450,12 +404,4 @@ export function extractInlineFields(
   }
 
   return filteredFields;
-}
-
-export function getDataviewPlugin() {
-  if (!(app as any).plugins.enabledPlugins.has('dataview')) {
-    return null;
-  }
-
-  return (app as any).plugins.plugins['dataview'];
 }

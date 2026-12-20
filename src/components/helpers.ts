@@ -1,19 +1,24 @@
 import update from 'immutability-helper';
-import { App, MarkdownView, TFile, moment } from 'obsidian';
-import Preact, { Dispatch, RefObject, useEffect } from 'preact/compat';
+import { App, MarkdownView, TFile } from 'obsidian';
+import { Dispatch, RefObject, useEffect } from 'preact/compat';
 import { StateUpdater, useMemo } from 'preact/hooks';
 import { StateManager } from 'src/StateManager';
 import { Path } from 'src/dnd/types';
 import { getEntityFromPath } from 'src/dnd/util/data';
 import {
-  InlineField,
+  getCommunityPlugin,
+  getCorePluginOptions,
+  insertCoreTemplate,
+  isCorePluginEnabled,
+} from 'src/obsidianInternals';
+import {
   getTaskStatusDone,
   getTaskStatusPreDone,
   toggleTask,
 } from 'src/parsers/helpers/inlineMetadata';
 
 import { SearchContextProps } from './context';
-import { Board, DataKey, DateColor, Item, Lane, PageData, TagColor } from './types';
+import { Board, Item, Lane, TagColor } from './types';
 
 export const baseClassName = 'kanban-plugin';
 
@@ -21,9 +26,11 @@ export function noop() {}
 
 const classCache = new Map<string, string>();
 export function c(className: string) {
-  if (classCache.has(className)) return classCache.get(className);
-  const cls = `${baseClassName}__${className}`;
-  classCache.set(className, cls);
+  let cls = classCache.get(className);
+  if (cls === undefined) {
+    cls = `${baseClassName}__${className}`;
+    classCache.set(className, cls);
+  }
   return cls;
 }
 
@@ -51,16 +58,17 @@ export function maybeCompleteForMove(
   // If neither the old or new lane set it complete, leave it alone
   if (!oldShouldComplete && !newShouldComplete) return { next: item };
 
-  const isComplete = item.data.checked && item.data.checkChar === getTaskStatusDone();
+  const { app } = destinationStateManager;
+  const isComplete = item.data.checked && item.data.checkChar === getTaskStatusDone(app);
 
   // If it already matches the new lane, leave it alone
   if (newShouldComplete === isComplete) return { next: item };
 
   if (newShouldComplete) {
-    item = update(item, { data: { checkChar: { $set: getTaskStatusPreDone() } } });
+    item = update(item, { data: { checkChar: { $set: getTaskStatusPreDone(app) } } });
   }
 
-  const updates = toggleTask(item, destinationStateManager.file);
+  const updates = toggleTask(app, item, destinationStateManager.file);
 
   if (updates) {
     const [itemStrings, checkChars, thisIndex] = updates;
@@ -86,28 +94,10 @@ export function maybeCompleteForMove(
           $set: newShouldComplete,
         },
         checkChar: {
-          $set: newShouldComplete ? getTaskStatusDone() : ' ',
+          $set: newShouldComplete ? getTaskStatusDone(app) : ' ',
         },
       },
     }),
-  };
-}
-
-export function useIMEInputProps() {
-  const isComposingRef = Preact.useRef<boolean>(false);
-
-  return {
-    // Note: these are lowercased because we use preact
-    // See: https://github.com/preactjs/preact/issues/3003
-    oncompositionstart: () => {
-      isComposingRef.current = true;
-    },
-    oncompositionend: () => {
-      isComposingRef.current = false;
-    },
-    getShouldIMEBlockAction: () => {
-      return isComposingRef.current;
-    },
   };
 }
 
@@ -119,7 +109,7 @@ export async function applyTemplate(stateManager: StateManager, templatePath?: s
     : null;
 
   if (templateFile && templateFile instanceof TFile) {
-    const activeView = app.workspace.getActiveViewOfType(MarkdownView);
+    const activeView = stateManager.app.workspace.getActiveViewOfType(MarkdownView);
 
     try {
       // Force the view to source mode, if needed
@@ -133,8 +123,9 @@ export async function applyTemplate(stateManager: StateManager, templatePath?: s
         );
       }
 
-      const { templatesEnabled, templaterEnabled, templatesPlugin, templaterPlugin } =
-        getTemplatePlugins(stateManager.app);
+      const { templatesEnabled, templaterEnabled, templaterPlugin } = getTemplatePlugins(
+        stateManager.app
+      );
 
       const templateContent = await stateManager.app.vault.read(templateFile);
 
@@ -144,11 +135,11 @@ export async function applyTemplate(stateManager: StateManager, templatePath?: s
           return await templaterPlugin.append_template_to_active_file(templateFile);
         }
 
-        return await templatesPlugin.instance.insertTemplate(templateFile);
+        return await insertCoreTemplate(stateManager.app, templateFile);
       }
 
       if (templatesEnabled) {
-        return await templatesPlugin.instance.insertTemplate(templateFile);
+        return await insertCoreTemplate(stateManager.app, templateFile);
       }
 
       if (templaterEnabled) {
@@ -167,59 +158,50 @@ export async function applyTemplate(stateManager: StateManager, templatePath?: s
   }
 }
 
+/**
+ * The date format of Daily notes, Natural Language Dates or Templates, in that
+ * order, when one of them is on and has one.
+ */
 export function getDefaultDateFormat(app: App) {
-  const internalPlugins = (app as any).internalPlugins.plugins;
-  const dailyNotesEnabled = internalPlugins['daily-notes']?.enabled;
-  const dailyNotesValue = internalPlugins['daily-notes']?.instance.options.format;
-  const nlDatesValue = (app as any).plugins.plugins['nldates-obsidian']?.settings.format;
-  const templatesEnabled = internalPlugins.templates?.enabled;
-  const templatesValue = internalPlugins.templates?.instance.options.dateFormat;
-
   return (
-    (dailyNotesEnabled && dailyNotesValue) ||
-    nlDatesValue ||
-    (templatesEnabled && templatesValue) ||
+    getCorePluginOptions(app, 'daily-notes')?.format ||
+    getCommunityPlugin(app, 'nldates-obsidian')?.settings?.format ||
+    getCorePluginOptions(app, 'templates')?.dateFormat ||
     'YYYY-MM-DD'
   );
 }
 
+/** The time format of Natural Language Dates or Templates, when one of them is on and has one. */
 export function getDefaultTimeFormat(app: App) {
-  const internalPlugins = (app as any).internalPlugins.plugins;
-  const nlDatesValue = (app as any).plugins.plugins['nldates-obsidian']?.settings.timeFormat;
-  const templatesEnabled = internalPlugins.templates?.enabled;
-  const templatesValue = internalPlugins.templates?.instance.options.timeFormat;
-
-  return nlDatesValue || (templatesEnabled && templatesValue) || 'HH:mm';
+  return (
+    getCommunityPlugin(app, 'nldates-obsidian')?.settings?.timeFormat ||
+    getCorePluginOptions(app, 'templates')?.timeFormat ||
+    'HH:mm'
+  );
 }
 
 const reRegExChar = /[\\^$.*+?()[\]{}|]/g;
 const reHasRegExChar = RegExp(reRegExChar.source);
 
-export function escapeRegExpStr(str: string) {
+export function escapeRegExpStr(str: string | undefined) {
   return str && reHasRegExChar.test(str) ? str.replace(reRegExChar, '\\$&') : str || '';
 }
 
 export function getTemplatePlugins(app: App) {
-  const templatesPlugin = (app as any).internalPlugins.plugins.templates;
-  const templatesEnabled = templatesPlugin.enabled;
-  const templaterPlugin = (app as any).plugins.plugins['templater-obsidian'];
-  const templaterEnabled = (app as any).plugins.enabledPlugins.has('templater-obsidian');
-  const templaterEmptyFileTemplate =
-    templaterPlugin &&
-    (this.app as any).plugins.plugins['templater-obsidian'].settings?.empty_file_template;
+  const templatesEnabled = isCorePluginEnabled(app, 'templates');
+  const templaterPlugin = getCommunityPlugin(app, 'templater-obsidian');
+  const templaterEnabled = !!templaterPlugin;
 
   const templateFolder = templatesEnabled
-    ? templatesPlugin.instance.options.folder
+    ? getCorePluginOptions(app, 'templates')?.folder
     : templaterPlugin
       ? templaterPlugin.settings.template_folder
       : undefined;
 
   return {
-    templatesPlugin,
     templatesEnabled,
     templaterPlugin: templaterPlugin?.templater,
     templaterEnabled,
-    templaterEmptyFileTemplate,
     templateFolder,
   };
 }
@@ -240,100 +222,6 @@ export function getTagColorFn(tagColors: TagColor[]) {
 export function useGetTagColorFn(stateManager: StateManager): (tag: string) => TagColor {
   const tagColors = stateManager.useSetting('tag-colors');
   return useMemo(() => getTagColorFn(tagColors), [tagColors]);
-}
-
-export function getDateColorFn(dateColors: DateColor[]) {
-  const orders = (dateColors || []).map<[moment.Moment | 'today' | 'before' | 'after', DateColor]>(
-    (c) => {
-      if (c.isToday) {
-        return ['today', c];
-      }
-
-      if (c.isBefore) {
-        return ['before', c];
-      }
-
-      if (c.isAfter) {
-        return ['after', c];
-      }
-
-      const modifier = c.direction === 'after' ? 1 : -1;
-      const date = moment();
-
-      date.add(c.distance * modifier, c.unit);
-
-      return [date, c];
-    }
-  );
-
-  const now = moment();
-  orders.sort((a, b) => {
-    if (a[0] === 'today') {
-      return typeof b[0] === 'string' ? -1 : b[0].isSame(now, 'day') ? 1 : -1;
-    }
-    if (b[0] === 'today') {
-      return typeof a[0] === 'string' ? 1 : a[0].isSame(now, 'day') ? -1 : 1;
-    }
-
-    if (a[0] === 'after') return 1;
-    if (a[0] === 'before') return 1;
-    if (b[0] === 'after') return -1;
-    if (b[0] === 'before') return -1;
-
-    return a[0].isBefore(b[0]) ? -1 : 1;
-  });
-
-  return (date: moment.Moment) => {
-    const now = moment();
-    const result = orders.find((o) => {
-      const key = o[1];
-      if (key.isToday) return date.isSame(now, 'day');
-      if (key.isAfter) return date.isAfter(now);
-      if (key.isBefore) return date.isBefore(now);
-
-      let granularity: moment.unitOfTime.StartOf = 'days';
-
-      if (key.unit === 'hours') {
-        granularity = 'hours';
-      }
-
-      if (key.direction === 'before') {
-        return date.isBetween(o[0], now, granularity, '[]');
-      }
-
-      return date.isBetween(now, o[0], granularity, '[]');
-    });
-
-    if (result) {
-      return result[1];
-    }
-
-    return null;
-  };
-}
-
-export function useGetDateColorFn(
-  stateManager: StateManager
-): (date: moment.Moment) => DateColor | null {
-  const dateColors = stateManager.useSetting('date-colors');
-  return useMemo(() => getDateColorFn(dateColors), [dateColors]);
-}
-
-export function parseMetadataWithOptions(data: InlineField, metadataKeys: DataKey[]): PageData {
-  const options = metadataKeys.find((opts) => opts.metadataKey === data.key);
-
-  return options
-    ? {
-        ...options,
-        value: data.value,
-      }
-    : {
-        containsMarkdown: false,
-        label: data.key,
-        metadataKey: data.key,
-        shouldHideLabel: false,
-        value: data.value,
-      };
 }
 
 export function useOnMount(refs: RefObject<HTMLElement>[], cb: () => void, onUnmount?: () => void) {

@@ -388,5 +388,20 @@ describe('archiving', () => {
 
       expect(archiveTexts(b.board)).toEqual(['2026-12-14 09:30 One', '2026-12-14 09:30 Two']);
     });
+
+    it('dates the cards that "Archive completed cards" moves', async () => {
+      const b = await openBoard(
+        boardMarkdown({
+          Todo: ['- [x] Checked', '- [ ] Open'],
+          Done: ['**Complete**', '- [ ] Done'],
+        }),
+        { globalSettings: { 'archive-with-date': true } }
+      );
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 11, 14, 9, 30));
+      await b.stateManager.archiveCompletedCards();
+
+      expect(archiveTexts(b.board)).toEqual(['2026-12-14 09:30 Checked', '2026-12-14 09:30 Done']);
+    });
   });
 });

@@ -48,9 +48,7 @@ class DateTimeWidget extends WidgetType {
         span.createSpan({
           cls: `cm-kanban-${this.type}`,
           text: this.date.format(
-            this.stateManager.getSetting(
-              this.type === 'time' ? 'time-format' : 'date-display-format'
-            )
+            this.stateManager.getSetting(this.type === 'time' ? 'time-format' : 'date-format')
           ),
         });
       }

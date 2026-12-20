@@ -4,26 +4,18 @@ import { countLineBreaksBefore } from 'src/parsers/formats/list';
 import {
   addBlockId,
   dedentNewLines,
-  executeDeletion,
   indentNewLines,
-  markRangeForDeletion,
   parseLaneTitle,
   removeBlockId,
   replaceBrs,
   replaceNewLines,
+  vaultUsesTabs,
 } from 'src/parsers/helpers/parser';
 import { describe, expect, it } from 'vitest';
 
-import { installFakeApp } from '../../support/obsidianApp';
+import { createFakeApp } from '../../support/obsidianApp';
 
 const withBlockId = (blockId?: string) => ({ data: { blockId } }) as Item;
-
-/** Removes `token` from `text` the way the parser hides tags and dates from a card body. */
-function removeToken(text: string, token: string) {
-  const start = text.indexOf(token);
-  if (start === -1) throw new Error(`"${token}" not found in "${text}"`);
-  return executeDeletion(markRangeForDeletion(text, { start, end: start + token.length }));
-}
 
 describe('lane titles stored in a Markdown heading', () => {
   it('turns line breaks into <br> and back', () => {
@@ -78,15 +70,17 @@ describe('WIP limits in lane titles', () => {
 
 describe('multi-line card text', () => {
   it('indents continuation lines with four spaces by default', () => {
-    installFakeApp({ useTab: false });
-    expect(indentNewLines('Rope\nfor climbing\nand tying')).toBe(
+    const app = createFakeApp({ useTab: false });
+    expect(indentNewLines('Rope\nfor climbing\nand tying', vaultUsesTabs(app as never))).toBe(
       'Rope\n    for climbing\n    and tying'
     );
   });
 
   it('indents continuation lines with a tab when the vault uses tabs', () => {
-    installFakeApp({ useTab: true });
-    expect(indentNewLines('Rope\nfor climbing')).toBe('Rope\n\tfor climbing');
+    const app = createFakeApp({ useTab: true });
+    expect(indentNewLines('Rope\nfor climbing', vaultUsesTabs(app as never))).toBe(
+      'Rope\n\tfor climbing'
+    );
   });
 
   it('removes one level of indentation, written with spaces or a tab', () => {
@@ -102,7 +96,7 @@ describe('multi-line card text', () => {
   });
 
   it.each([false, true])('round-trips card text with useTab=%s', (useTab) => {
-    installFakeApp({ useTab });
+    const app = createFakeApp({ useTab });
     const samples = [
       'Single line',
       'Rope\nfor climbing',
@@ -111,7 +105,7 @@ describe('multi-line card text', () => {
       'Mixed\n\tuser tab',
     ];
     for (const text of samples) {
-      expect(dedentNewLines(indentNewLines(text))).toBe(text);
+      expect(dedentNewLines(indentNewLines(text, vaultUsesTabs(app as never)))).toBe(text);
     }
   });
 });
@@ -143,51 +137,6 @@ describe('block IDs', () => {
     for (const text of ['Rope', 'Rope\n    for climbing', 'Rope ^ caret']) {
       expect(removeBlockId(addBlockId(text, withBlockId('x1')))).toBe(text);
     }
-  });
-});
-
-describe('hiding tags and dates from the card body', () => {
-  // With "Move tags/dates to card footer" on, the parser removes these tokens from
-  // the body. Only the token should disappear; the rest of the text stays intact.
-  it('removes a token from the middle and leaves a single space', () => {
-    expect(removeToken('Buy rope #gear today', '#gear')).toBe('Buy rope today');
-  });
-
-  it('removes a token at the start or end without leaving extra spaces', () => {
-    expect(removeToken('#gear Buy rope', '#gear')).toBe('Buy rope');
-    expect(removeToken('Buy rope #gear', '#gear')).toBe('Buy rope');
-  });
-
-  it('collapses the extra spaces around a removed token', () => {
-    expect(removeToken('Buy rope   #gear   today', '#gear')).toBe('Buy rope today');
-  });
-
-  it('keeps a comma that follows the removed token', () => {
-    expect(removeToken('Meet Bob @{2026-12-20}, bring the map', '@{2026-12-20}')).toBe(
-      'Meet Bob, bring the map'
-    );
-  });
-
-  it('keeps a full stop that ends the card after the removed token', () => {
-    expect(removeToken('Buy rope #gear.', '#gear')).toBe('Buy rope.');
-  });
-
-  // Compared line by line without edge spaces: a single leading or trailing space
-  // on a line doesn't change how Obsidian renders it.
-  const renderedLines = (text: string) => text.split('\n').map((line) => line.trim());
-
-  it('keeps the other lines of a multi-line card when the token ends the first line', () => {
-    expect(renderedLines(removeToken('Buy rope #gear\nfrom the market', '#gear'))).toEqual([
-      'Buy rope',
-      'from the market',
-    ]);
-  });
-
-  it('keeps the other lines of a multi-line card when the token starts a later line', () => {
-    expect(renderedLines(removeToken('Buy rope\n#gear from the market', '#gear'))).toEqual([
-      'Buy rope',
-      'from the market',
-    ]);
   });
 });
 

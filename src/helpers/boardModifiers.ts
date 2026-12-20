@@ -1,5 +1,4 @@
 import update from 'immutability-helper';
-import { moment } from 'obsidian';
 import { KanbanView } from 'src/KanbanView';
 import { StateManager } from 'src/StateManager';
 import { Path } from 'src/dnd/types';
@@ -36,24 +35,25 @@ export interface BoardModifiers {
   duplicateEntity: (path: Path) => void;
 }
 
-export function getBoardModifiers(view: KanbanView, stateManager: StateManager): BoardModifiers {
-  const appendArchiveDate = (item: Item) => {
-    const archiveDateFormat = stateManager.getSetting('archive-date-format');
-    const archiveDateSeparator = stateManager.getSetting('archive-date-separator');
-    const archiveDateAfterTitle = stateManager.getSetting('append-archive-date');
-
-    const newTitle = [moment().format(archiveDateFormat)];
-
-    if (archiveDateSeparator) newTitle.push(archiveDateSeparator);
-
-    newTitle.push(item.data.titleRaw);
-
-    if (archiveDateAfterTitle) newTitle.reverse();
-
-    const titleRaw = newTitle.join(' ');
-    return stateManager.updateItemContent(item, titleRaw);
+/**
+ * Applies `change` to the collapsed state of the lists in every pane of the board,
+ * and returns the new state, which the board's settings keep too.
+ */
+function changeListCollapse(view: KanbanView, change: (collapsed: boolean[]) => void) {
+  const op = (old: boolean[] | undefined) => {
+    const collapsed = [...(old ?? [])];
+    change(collapsed);
+    return collapsed;
   };
+  const collapsed = view.getViewState('list-collapse');
+  view.setViewState('list-collapse', undefined, op);
+  return op(collapsed);
+}
 
+/** The position of the entity at `path` among its siblings. */
+const indexOf = (path: Path) => path[path.length - 1];
+
+export function getBoardModifiers(view: KanbanView, stateManager: StateManager): BoardModifiers {
   // A copy needs its own ID, since cards are looked up by ID while dragging,
   // rendering and saving. It also drops the block ID: a block ID names one
   // block in the note, so a second card with it would make links ambiguous.
@@ -102,33 +102,21 @@ export function getBoardModifiers(view: KanbanView, stateManager: StateManager):
 
     addLane: (lane: Lane) => {
       stateManager.setState((boardData) => {
-        const collapseState = view.getViewState('list-collapse') || [];
-        const op = (collapseState: boolean[]) => {
-          const newState = [...collapseState];
-          newState.push(false);
-          return newState;
-        };
-
-        view.setViewState('list-collapse', undefined, op);
+        const collapsed = changeListCollapse(view, (state) => state.push(false));
         return update<Board>(appendEntities(boardData, [], [lane]), {
-          data: { settings: { 'list-collapse': { $set: op(collapseState) } } },
+          data: { settings: { 'list-collapse': { $set: collapsed } } },
         });
       });
     },
 
     insertLane: (path: Path, lane: Lane) => {
       stateManager.setState((boardData) => {
-        const collapseState = view.getViewState('list-collapse');
-        const op = (collapseState: boolean[]) => {
-          const newState = [...collapseState];
-          newState.splice(path.last(), 0, false);
-          return newState;
-        };
-
-        view.setViewState('list-collapse', undefined, op);
+        const collapsed = changeListCollapse(view, (state) => {
+          state.splice(indexOf(path), 0, false);
+        });
 
         return update<Board>(insertEntity(boardData, path, [lane]), {
-          data: { settings: { 'list-collapse': { $set: op(collapseState) } } },
+          data: { settings: { 'list-collapse': { $set: collapsed } } },
         });
       });
     },
@@ -151,22 +139,18 @@ export function getBoardModifiers(view: KanbanView, stateManager: StateManager):
         const items = lane.children;
 
         try {
-          const collapseState = view.getViewState('list-collapse');
-          const op = (collapseState: boolean[]) => {
-            const newState = [...collapseState];
-            newState.splice(path.last(), 1);
-            return newState;
-          };
-          view.setViewState('list-collapse', undefined, op);
+          const collapsed = changeListCollapse(view, (state) => {
+            state.splice(indexOf(path), 1);
+          });
 
           return update<Board>(removeEntity(boardData, path), {
             data: {
-              settings: { 'list-collapse': { $set: op(collapseState) } },
+              settings: { 'list-collapse': { $set: collapsed } },
               // Added at the end, like archiving one card: "Maximum number of
               // archived cards" removes cards from the start.
               archive: {
                 $push: stateManager.getSetting('archive-with-date')
-                  ? items.map(appendArchiveDate)
+                  ? items.map((item) => stateManager.withArchiveDate(item))
                   : items,
               },
             },
@@ -196,7 +180,7 @@ export function getBoardModifiers(view: KanbanView, stateManager: StateManager):
                 // archived cards" removes cards from the start.
                 archive: {
                   $push: stateManager.getSetting('archive-with-date')
-                    ? items.map(appendArchiveDate)
+                    ? items.map((item) => stateManager.withArchiveDate(item))
                     : items,
                 },
               },
@@ -214,16 +198,12 @@ export function getBoardModifiers(view: KanbanView, stateManager: StateManager):
         const entity = getEntityFromPath(boardData, path);
 
         if (entity.type === DataTypes.Lane) {
-          const collapseState = view.getViewState('list-collapse');
-          const op = (collapseState: boolean[]) => {
-            const newState = [...collapseState];
-            newState.splice(path.last(), 1);
-            return newState;
-          };
-          view.setViewState('list-collapse', undefined, op);
+          const collapsed = changeListCollapse(view, (state) => {
+            state.splice(indexOf(path), 1);
+          });
 
           return update<Board>(removeEntity(boardData, path), {
-            data: { settings: { 'list-collapse': { $set: op(collapseState) } } },
+            data: { settings: { 'list-collapse': { $set: collapsed } } },
           });
         }
 
@@ -251,7 +231,9 @@ export function getBoardModifiers(view: KanbanView, stateManager: StateManager):
             data: {
               archive: {
                 $push: [
-                  stateManager.getSetting('archive-with-date') ? appendArchiveDate(item) : item,
+                  stateManager.getSetting('archive-with-date')
+                    ? stateManager.withArchiveDate(item)
+                    : item,
                 ],
               },
             },
@@ -275,16 +257,12 @@ export function getBoardModifiers(view: KanbanView, stateManager: StateManager):
             : copyItem(entity as Item);
 
         if (entity.type === DataTypes.Lane) {
-          const collapseState = view.getViewState('list-collapse');
-          const op = (collapseState: boolean[]) => {
-            const newState = [...collapseState];
-            newState.splice(path.last(), 0, collapseState[path.last()]);
-            return newState;
-          };
-          view.setViewState('list-collapse', undefined, op);
+          const collapsed = changeListCollapse(view, (state) => {
+            state.splice(indexOf(path), 0, state[indexOf(path)]);
+          });
 
           return update<Board>(insertEntity(boardData, path, [entityWithNewID]), {
-            data: { settings: { 'list-collapse': { $set: op(collapseState) } } },
+            data: { settings: { 'list-collapse': { $set: collapsed } } },
           });
         }
 

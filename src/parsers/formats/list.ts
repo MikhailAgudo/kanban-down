@@ -21,22 +21,23 @@ import { t } from 'src/lang/helpers';
 import { visit } from 'unist-util-visit';
 
 import { archiveString, completeString, settingsToCodeblock } from '../common';
-import { DateNode, FileNode, TimeNode, ValueNode } from '../extensions/types';
+import { DateNode, TimeNode, ValueNode } from '../extensions/types';
 import {
   ContentBoundary,
   getNextOfType,
   getNodeContentBoundary,
   getPrevSibling,
   getStringFromBoundary,
+  startOffset,
+  endOffset,
 } from '../helpers/ast';
 import { hydrateItem, preprocessTitle } from '../helpers/hydrateBoard';
 import { extractInlineFields, taskFields } from '../helpers/inlineMetadata';
 import {
   addBlockId,
   dedentNewLines,
-  executeDeletion,
   indentNewLines,
-  markRangeForDeletion,
+  vaultUsesTabs,
   parseLaneTitle,
   removeBlockId,
   replaceBrs,
@@ -62,7 +63,7 @@ function getMarkdownLinkDate(
   contentStart: number
 ) {
   const trigger = stateManager.getSetting('date-trigger') as string;
-  const linkStart = node.position.start.offset - contentStart;
+  const linkStart = startOffset(node) - contentStart;
   const start = linkStart - trigger.length;
 
   if (!trigger || start < 0 || content.slice(start, linkStart) !== trigger) return null;
@@ -98,20 +99,13 @@ export function countLineBreaksBefore(md: string, offset: number) {
 }
 
 export function listItemToItemData(stateManager: StateManager, md: string, item: TaskItem) {
-  const moveTags = stateManager.getSetting('move-tags');
-  const moveDates = stateManager.getSetting('move-dates');
+  const startNode = item.children[0];
+  const endNode = item.children[item.children.length - 1];
 
-  const startNode = item.children.first();
-  const endNode = item.children.last();
-
-  const start =
-    startNode.type === 'paragraph'
-      ? getNodeContentBoundary(startNode).start
-      : startNode.position.start.offset;
-  const end =
-    endNode.type === 'paragraph'
-      ? getNodeContentBoundary(endNode).end
-      : endNode.position.end.offset;
+  const startBoundary = startNode.type === 'paragraph' ? getNodeContentBoundary(startNode) : null;
+  const endBoundary = endNode.type === 'paragraph' ? getNodeContentBoundary(endNode) : null;
+  const start = startBoundary?.start ?? startOffset(startNode);
+  const end = endBoundary?.end ?? endOffset(endNode);
   const itemBoundary: ContentBoundary = { start, end };
   const sourceLineOffset = countLineBreaksBefore(md, itemBoundary.start);
 
@@ -122,7 +116,6 @@ export function listItemToItemData(stateManager: StateManager, md: string, item:
     itemContent = '';
   }
 
-  let title = itemContent;
   let titleSearch = '';
 
   visit(
@@ -130,7 +123,7 @@ export function listItemToItemData(stateManager: StateManager, md: string, item:
     ['text', 'wikilink', 'embedWikilink', 'image', 'inlineCode', 'code', 'hashtag'],
     (node: any, i, parent) => {
       if (node.type === 'hashtag') {
-        if (!parent.children.first()?.value?.startsWith('```')) {
+        if (!parent?.children[0]?.value?.startsWith('```')) {
           titleSearch += ' #' + node.value;
         }
       } else {
@@ -152,12 +145,8 @@ export function listItemToItemData(stateManager: StateManager, md: string, item:
       time: undefined,
       timeStr: undefined,
       tags: [],
-      fileAccessor: undefined,
-      file: undefined,
-      fileMetadata: undefined,
-      fileMetadataOrder: undefined,
     },
-    checked: item.checked,
+    checked: !!item.checked,
     checkChar: item.checked ? item.checkChar || ' ' : ' ',
   };
 
@@ -176,32 +165,18 @@ export function listItemToItemData(stateManager: StateManager, md: string, item:
 
       if (
         genericNode.type === 'hashtag' &&
-        !(parent.children.first() as any)?.value?.startsWith('```')
+        !(parent?.children[0] as ValueNode | undefined)?.value?.startsWith('```')
       ) {
         if (!itemData.metadata.tags) {
           itemData.metadata.tags = [];
         }
 
         itemData.metadata.tags.push('#' + genericNode.value);
-
-        if (moveTags) {
-          title = markRangeForDeletion(title, {
-            start: node.position.start.offset - itemBoundary.start,
-            end: node.position.end.offset - itemBoundary.start,
-          });
-        }
         return true;
       }
 
       if (genericNode.type === 'date' || genericNode.type === 'dateLink') {
         itemData.metadata.dateStr = (genericNode as DateNode).date;
-
-        if (moveDates) {
-          title = markRangeForDeletion(title, {
-            start: node.position.start.offset - itemBoundary.start,
-            end: node.position.end.offset - itemBoundary.start,
-          });
-        }
         return true;
       }
 
@@ -215,83 +190,28 @@ export function listItemToItemData(stateManager: StateManager, md: string, item:
 
         if (linkDate) {
           itemData.metadata.dateStr = linkDate.date;
-
-          if (moveDates) {
-            title = markRangeForDeletion(title, {
-              start: linkDate.start,
-              end: node.position.end.offset - itemBoundary.start,
-            });
-          }
           return true;
         }
       }
 
       if (genericNode.type === 'time') {
         itemData.metadata.timeStr = (genericNode as TimeNode).time;
-        if (moveDates) {
-          title = markRangeForDeletion(title, {
-            start: node.position.start.offset - itemBoundary.start,
-            end: node.position.end.offset - itemBoundary.start,
-          });
-        }
-        return true;
-      }
-
-      if (genericNode.type === 'embedWikilink') {
-        itemData.metadata.fileAccessor = (genericNode as FileNode).fileAccessor;
-        return true;
-      }
-
-      if (genericNode.type === 'wikilink') {
-        itemData.metadata.fileAccessor = (genericNode as FileNode).fileAccessor;
-        itemData.metadata.fileMetadata = (genericNode as FileNode).fileMetadata;
-        itemData.metadata.fileMetadataOrder = (genericNode as FileNode).fileMetadataOrder;
-        return true;
-      }
-
-      if (genericNode.type === 'link' && (genericNode as FileNode).fileAccessor) {
-        itemData.metadata.fileAccessor = (genericNode as FileNode).fileAccessor;
-        itemData.metadata.fileMetadata = (genericNode as FileNode).fileMetadata;
-        itemData.metadata.fileMetadataOrder = (genericNode as FileNode).fileMetadataOrder;
-        return true;
-      }
-
-      if (genericNode.type === 'embedLink') {
-        itemData.metadata.fileAccessor = (genericNode as FileNode).fileAccessor;
         return true;
       }
     }
   );
 
-  itemData.title = preprocessTitle(stateManager, dedentNewLines(executeDeletion(title)));
+  itemData.title = preprocessTitle(stateManager, dedentNewLines(itemContent));
 
+  // Inline fields (Dataview's `key:: value` and the Tasks plugin's emoji fields)
+  // stay in the card's text. They are read so a list can be sorted by them.
   const firstLineEnd = itemData.title.indexOf('\n');
-  const inlineFields = extractInlineFields(itemData.title, true);
+  const inlineFields = extractInlineFields(stateManager.app, itemData.title, true);
 
   if (inlineFields?.length) {
-    const inlineMetadata = (itemData.metadata.inlineMetadata = inlineFields.reduce((acc, curr) => {
-      if (!taskFields.has(curr.key)) acc.push(curr);
-      else if (firstLineEnd <= 0 || curr.end < firstLineEnd) acc.push(curr);
-
-      return acc;
-    }, []));
-
-    const moveTaskData = stateManager.getSetting('move-task-metadata');
-    const moveMetadata = stateManager.getSetting('inline-metadata-position') !== 'body';
-
-    if (moveTaskData || moveMetadata) {
-      let title = itemData.title;
-      for (const item of [...inlineMetadata].reverse()) {
-        const isTask = taskFields.has(item.key);
-
-        if (isTask && !moveTaskData) continue;
-        if (!isTask && !moveMetadata) continue;
-
-        title = title.slice(0, item.start) + title.slice(item.end);
-      }
-
-      itemData.title = title;
-    }
+    itemData.metadata.inlineMetadata = inlineFields.filter(
+      (field) => !taskFields.has(field.key) || firstLineEnd <= 0 || field.end < firstLineEnd
+    );
   }
 
   itemData.metadata.tags?.sort(defaultSort);
@@ -405,7 +325,7 @@ export function astToUnhydratedBoard(
 }
 
 export function updateItemContent(stateManager: StateManager, oldItem: Item, newContent: string) {
-  const md = `- [${oldItem.data.checkChar}] ${addBlockId(indentNewLines(newContent), oldItem)}`;
+  const md = `- [${oldItem.data.checkChar}] ${addBlockId(indentNewLines(newContent, vaultUsesTabs(stateManager.app)), oldItem)}`;
 
   const ast = parseFragment(stateManager, md);
   const itemData = listItemToItemData(stateManager, md, (ast.children[0] as List).children[0]);
@@ -431,7 +351,7 @@ export function newItem(
   checkChar: string,
   forceEdit?: boolean
 ) {
-  const md = `- [${checkChar}] ${indentNewLines(newContent)}`;
+  const md = `- [${checkChar}] ${indentNewLines(newContent, vaultUsesTabs(stateManager.app))}`;
   const ast = parseFragment(stateManager, md);
   const itemData = listItemToItemData(stateManager, md, (ast.children[0] as List).children[0]);
 
@@ -473,8 +393,8 @@ export function reparseBoard(stateManager: StateManager, board: Board) {
   }
 }
 
-function itemToMd(item: Item) {
-  return `- [${item.data.checkChar}] ${addBlockId(indentNewLines(item.data.titleRaw), item)}`;
+function itemToMd(item: Item, useTab: boolean) {
+  return `- [${item.data.checkChar}] ${addBlockId(indentNewLines(item.data.titleRaw, useTab), item)}`;
 }
 
 function lineBreakCount(value: string) {
@@ -483,6 +403,7 @@ function lineBreakCount(value: string) {
 
 function laneToMd(
   lane: Lane,
+  useTab: boolean,
   itemLineOffsets?: Map<string, number>,
   sourceLineOffset: number = 0
 ) {
@@ -498,7 +419,7 @@ function laneToMd(
 
   let itemLineOffset = sourceLineOffset + lines.length;
   lane.children.forEach((item) => {
-    const itemMarkdown = itemToMd(item);
+    const itemMarkdown = itemToMd(item, useTab);
     itemLineOffsets?.set(item.id, itemLineOffset);
     lines.push(itemMarkdown);
     itemLineOffset += lineBreakCount(itemMarkdown) + 1;
@@ -513,6 +434,7 @@ function laneToMd(
 
 function archiveToMd(
   archive: Item[],
+  useTab: boolean,
   itemLineOffsets?: Map<string, number>,
   sourceLineOffset: number = 0
 ) {
@@ -521,7 +443,7 @@ function archiveToMd(
 
     let itemLineOffset = sourceLineOffset + lines.length;
     archive.forEach((item) => {
-      const itemMarkdown = itemToMd(item);
+      const itemMarkdown = itemToMd(item, useTab);
       itemLineOffsets?.set(item.id, itemLineOffset);
       lines.push(itemMarkdown);
       itemLineOffset += lineBreakCount(itemMarkdown) + 1;
@@ -533,11 +455,12 @@ function archiveToMd(
   return '';
 }
 
-export function boardToMd(board: Board) {
-  return boardToMdWithItemLineOffsets(board).markdown;
+/** The board as Markdown. `useTab` is Obsidian's "Indent using tabs" setting. */
+export function boardToMd(board: Board, useTab: boolean) {
+  return boardToMdWithItemLineOffsets(board, useTab).markdown;
 }
 
-export function boardToMdWithItemLineOffsets(board: Board) {
+export function boardToMdWithItemLineOffsets(board: Board, useTab: boolean) {
   const itemLineOffsets = new Map<string, number>();
   const frontmatter = ['---', '', stringifyYaml(board.data.frontmatter), '---', '', ''].join('\n');
 
@@ -545,12 +468,12 @@ export function boardToMdWithItemLineOffsets(board: Board) {
   let lanes = '';
 
   board.children.forEach((lane) => {
-    const laneMarkdown = laneToMd(lane, itemLineOffsets, sourceLineOffset);
+    const laneMarkdown = laneToMd(lane, useTab, itemLineOffsets, sourceLineOffset);
     lanes += laneMarkdown;
     sourceLineOffset += lineBreakCount(laneMarkdown);
   });
 
-  const archive = archiveToMd(board.data.archive, itemLineOffsets, sourceLineOffset);
+  const archive = archiveToMd(board.data.archive, useTab, itemLineOffsets, sourceLineOffset);
   const markdown = frontmatter + lanes + archive + settingsToCodeblock(board);
 
   return { markdown, itemLineOffsets };

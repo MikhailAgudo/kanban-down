@@ -1,35 +1,6 @@
-import { Stat } from 'obsidian';
+import { App } from 'obsidian';
 import { Item } from 'src/components/types';
-
-export interface FileAccessor {
-  isEmbed: boolean;
-  target: string;
-  stats?: Stat;
-}
-
-export function markRangeForDeletion(str: string, range: { start: number; end: number }): string {
-  const len = str.length;
-
-  let start = range.start;
-  while (start > 0 && str[start - 1] === ' ') start--;
-
-  let end = range.end;
-  while (end < len && str[end] === ' ') end++;
-
-  return str.slice(0, start) + '\u0000'.repeat(end - start) + str.slice(end);
-}
-
-export function executeDeletion(str: string) {
-  return str
-    .replace(/ *\0+ */g, (match: string, offset: number, whole: string) => {
-      const before = whole[offset - 1] ?? '\n';
-      const after = whole[offset + match.length] ?? '\n';
-      // Keep one space between words, but none at the start or end of a line
-      // or before punctuation that followed the removed token.
-      return /[\r\n]/.test(before) || /[\r\n,.;:!?)\]}]/.test(after) ? '' : ' ';
-    })
-    .trim();
-}
+import { getVaultConfig } from 'src/obsidianInternals';
 
 export function replaceNewLines(str: string) {
   return str.trim().replace(/(?:\r\n|\n)/g, '<br>');
@@ -39,8 +10,13 @@ export function replaceBrs(str: string) {
   return str.replace(/<br>/g, '\n').trim();
 }
 
-export function indentNewLines(str: string) {
-  const useTab = (app.vault as any).getConfig('useTab');
+/** Obsidian's "Indent using tabs" setting. */
+export function vaultUsesTabs(app: App) {
+  return !!getVaultConfig(app, 'useTab');
+}
+
+/** Indents the lines after the first one level, with a tab when `useTab` is on. */
+export function indentNewLines(str: string, useTab: boolean) {
   return str.trim().replace(/(?:\r\n|\n)/g, useTab ? '\n\t' : '\n    ');
 }
 

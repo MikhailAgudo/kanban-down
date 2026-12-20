@@ -163,7 +163,7 @@ describe('settings that were removed', () => {
     );
 
     expect(b.stateManager.getSetting('metadata-keys')).toEqual([]);
-    expect(b.card(0, 0).data.metadata.fileMetadata?.status).toBeUndefined();
+    expect(b.card(0, 0).data.metadata).not.toHaveProperty('fileMetadata');
   });
 
   it('adds the archive date in front of the title with no separator', async () => {

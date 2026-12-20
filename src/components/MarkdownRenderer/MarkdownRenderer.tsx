@@ -1,6 +1,5 @@
 import classcat from 'classcat';
 import Mark from 'mark.js';
-import moment from 'moment';
 import { Component, MarkdownRenderer as ObsidianRenderer, getLinkpath } from 'obsidian';
 import { CSSProperties, memo, useEffect, useRef } from 'preact/compat';
 import { useContext } from 'preact/hooks';
@@ -9,9 +8,9 @@ import { DndManagerContext, EntityManagerContext } from 'src/dnd/components/cont
 import { PromiseCapability } from 'src/helpers/util';
 
 import { applyCheckboxIndexes } from '../../helpers/renderMarkdown';
-import { IntersectionObserverContext, KanbanContext, SortContext } from '../context';
-import { c, useGetDateColorFn, useGetTagColorFn } from '../helpers';
-import { DateColor, TagColor } from '../types';
+import { KanbanContext, SortContext } from '../context';
+import { c, useGetTagColorFn } from '../helpers';
+import { TagColor } from '../types';
 
 interface MarkdownRendererProps extends HTMLAttributes<HTMLDivElement> {
   className?: string;
@@ -37,31 +36,14 @@ function colorizeTags(wrapperEl: HTMLElement, getTagColor: (tag: string) => TagC
   });
 }
 
-function colorizeDates(wrapperEl: HTMLElement, getDateColor: (date: moment.Moment) => DateColor) {
-  if (!wrapperEl) return;
-  const dateEls = wrapperEl.querySelectorAll<HTMLElement>('.' + c('date'));
-  if (!dateEls?.length) return;
-  dateEls.forEach((el) => {
-    const dateStr = el.dataset.date;
-    if (!dateStr) return;
-    const parsed = moment(dateStr);
-    if (!parsed.isValid()) return;
-    const color = getDateColor(parsed);
-    el.toggleClass('has-background', !!color?.backgroundColor);
-    if (!color) return;
-    el.setCssProps({
-      '--date-color': color.color,
-      '--date-background-color': color.backgroundColor,
-    });
-  });
-}
-
 export class BasicMarkdownRenderer extends Component {
   containerEl: HTMLElement;
   wrapperEl: HTMLElement;
   renderCapability: PromiseCapability;
   observer: ResizeObserver | null = null;
   isVisible: boolean = false;
+  /** True between onload and onunload. */
+  isLoaded = false;
   renderPending: boolean = true;
   hasRendered: boolean = false;
   onRender?: (containerEl: HTMLElement) => void;
@@ -92,6 +74,7 @@ export class BasicMarkdownRenderer extends Component {
   }
 
   onload() {
+    this.isLoaded = true;
     this.containerEl.addEventListener('click', this.onTaskListCheckboxClick, { capture: true });
     this.containerEl.addEventListener('contextmenu', this.onTaskListCheckboxContextMenu, {
       capture: true,
@@ -101,6 +84,7 @@ export class BasicMarkdownRenderer extends Component {
   }
 
   onunload() {
+    this.isLoaded = false;
     this.observer?.disconnect();
     this.observer = null;
     this.containerEl.removeEventListener('click', this.onTaskListCheckboxClick, true);
@@ -135,7 +119,7 @@ export class BasicMarkdownRenderer extends Component {
   }
 
   private startRender() {
-    if (!(this as any)._loaded || !this.isVisible || this.renderPromise) return;
+    if (!this.isLoaded || !this.isVisible || this.renderPromise) return;
 
     if (this.renderCapability.settled) {
       this.renderCapability = new PromiseCapability<void>();
@@ -173,7 +157,7 @@ export class BasicMarkdownRenderer extends Component {
           this.unload();
         }
 
-        if ((this as any)._loaded) {
+        if (this.isLoaded) {
           this.startRender();
         } else {
           this.load();
@@ -213,7 +197,7 @@ export class BasicMarkdownRenderer extends Component {
 
     this.renderPending = markdown !== this.markdown;
     renderCapability.resolve();
-    if (!(this.view as any)?._loaded || !(this as any)._loaded) return;
+    if (!this.view?.isLoaded || !this.isLoaded) return;
     this.hasRendered = true;
 
     const { containerEl } = this;
@@ -240,7 +224,7 @@ export class BasicMarkdownRenderer extends Component {
     }));
 
     containerEl.win.setTimeout(() => {
-      if (this.observer === observer && (this as any)._loaded) {
+      if (this.observer === observer && this.isLoaded) {
         observer.observe(containerEl, { box: 'border-box' });
       }
     });
@@ -317,7 +301,7 @@ export class BasicMarkdownRenderer extends Component {
     if (markdown !== this.markdown) {
       this.markdown = markdown;
       this.renderPending = true;
-      if (this.isVisible && (this as any)._loaded) void this.renderPendingChanges();
+      if (this.isVisible && this.isLoaded) void this.renderPendingChanges();
     }
   }
 
@@ -354,9 +338,7 @@ export const MarkdownRenderer = memo(function MarkdownPreviewRenderer({
   const entityManager = useContext(EntityManagerContext);
   const dndManager = useContext(DndManagerContext);
   const sortContext = useContext(SortContext);
-  const intersectionContext = useContext(IntersectionObserverContext);
   const getTagColor = useGetTagColorFn(stateManager);
-  const getDateColor = useGetDateColorFn(stateManager);
 
   const renderer = useRef<BasicMarkdownRenderer>();
   const elRef = useRef<HTMLDivElement>();
@@ -365,7 +347,6 @@ export const MarkdownRenderer = memo(function MarkdownPreviewRenderer({
   const onRenderRef = useRef<(containerEl: HTMLElement) => void>(() => {});
   onRenderRef.current = (containerEl) => {
     colorizeTags(containerEl, getTagColor);
-    colorizeDates(containerEl, getDateColor);
 
     const preview = renderer.current;
     if (!preview) return;
@@ -374,9 +355,7 @@ export const MarkdownRenderer = memo(function MarkdownPreviewRenderer({
     if (query) preview.mark.mark(query);
   };
 
-  const isInitiallyVisible = entityManager?.parent
-    ? entityManager.isVisible
-    : !intersectionContext;
+  const isInitiallyVisible = entityManager?.parent ? entityManager.isVisible : true;
 
   // Reset virtualization if this entity is a managed entity and has changed sort order
   useEffect(() => {
@@ -388,22 +367,6 @@ export const MarkdownRenderer = memo(function MarkdownPreviewRenderer({
     observer.unobserve(entityManager.measureNode);
     observer.observe(entityManager.measureNode);
   }, [sortContext]);
-
-  // If we have an intersection context (eg, in table view) then use that for virtualization
-  useEffect(() => {
-    if (!intersectionContext || !elRef.current) return;
-
-    intersectionContext.registerHandler(elRef.current, (entry) => {
-      if (entry.isIntersecting) renderer.current?.show();
-      else renderer.current?.hide();
-    });
-
-    return () => {
-      if (elRef.current) {
-        intersectionContext?.unregisterHandler(elRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     const onVisibilityChange = (isVisible: boolean) => {
@@ -475,8 +438,7 @@ export const MarkdownRenderer = memo(function MarkdownPreviewRenderer({
   useEffect(() => {
     if (!renderer.current) return;
     colorizeTags(renderer.current.containerEl, getTagColor);
-    colorizeDates(renderer.current.containerEl, getDateColor);
-  }, [getTagColor, getDateColor]);
+  }, [getTagColor]);
 
   useEffect(() => {
     const preview = renderer.current;

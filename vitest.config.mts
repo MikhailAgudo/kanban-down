@@ -39,16 +39,19 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/components/Editor/flatpickr/**', 'src/lang/locale/**'],
-      // `npm run test:coverage` fails if coverage of the parser, helpers, models or
-      // StateManager falls below what the suite reached in December 2026. New code in
-      // these places needs tests to keep the numbers up. When tests raise coverage,
-      // raise these numbers to match. There's no goal for the UI. Lowered on 2026-12-20
-      // when 22 settings were removed: the code behind them stays but no longer runs.
+      // `npm run test:coverage` fails if coverage of the parser, helpers, models,
+      // obsidianInternals or StateManager falls below what the suite reached in
+      // December 2026. New code in these places needs tests to keep the numbers up.
+      // When tests raise coverage, raise these numbers to match. There's no goal for
+      // the UI. Raised again on 2026-12-20 once the code behind the 22 removed
+      // settings was deleted. obsidianInternals.ts stays at 100%: each private API
+      // has a test with the API present and one with it missing.
       thresholds: {
-        'src/parsers/**': { lines: 73, statements: 70, functions: 81, branches: 55 },
-        'src/helpers/**': { lines: 68, statements: 65, functions: 77, branches: 62 },
+        'src/parsers/**': { lines: 83, statements: 79, functions: 88, branches: 68 },
+        'src/helpers/**': { lines: 89, statements: 88, functions: 94, branches: 82 },
         'src/models/**': { lines: 100, statements: 100, functions: 100, branches: 100 },
-        'src/StateManager.ts': { lines: 80, statements: 78, functions: 77, branches: 80 },
+        'src/obsidianInternals.ts': { lines: 100, statements: 100, functions: 100, branches: 100 },
+        'src/StateManager.ts': { lines: 92, statements: 90, functions: 88, branches: 89 },
       },
     },
   },

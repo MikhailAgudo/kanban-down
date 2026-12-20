@@ -15,6 +15,7 @@ import {
   updateItemContent,
 } from './formats/list';
 import { hydrateBoard, hydratePostOp } from './helpers/hydrateBoard';
+import { vaultUsesTabs } from './helpers/parser';
 import { parseMarkdown } from './parseMarkdown';
 
 const generatedKeys: Array<string | number> = [
@@ -43,11 +44,11 @@ export class ListFormat implements BaseFormat {
   }
 
   boardToMd(board: Board) {
-    return boardToMd(board);
+    return boardToMd(board, vaultUsesTabs(this.stateManager.app));
   }
 
   boardToMdWithItemLineOffsets(board: Board) {
-    return createBoardMarkdownWithItemLineOffsets(board);
+    return createBoardMarkdownWithItemLineOffsets(board, vaultUsesTabs(this.stateManager.app));
   }
 
   mdToBoard(md: string) {
@@ -61,7 +62,7 @@ export class ListFormat implements BaseFormat {
         state,
         newBoard,
         (path) => {
-          return generatedKeys.includes(path.last());
+          return generatedKeys.includes(path[path.length - 1]);
         },
         (val: any) => {
           if (!val) return String(val);

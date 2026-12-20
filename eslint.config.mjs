@@ -23,7 +23,6 @@ export default defineConfig([
         ...globals.browser,
         ...globals.node,
         ...globals.jest,
-        app: 'readonly',
         Atomics: 'readonly',
         SharedArrayBuffer: 'readonly',
       },

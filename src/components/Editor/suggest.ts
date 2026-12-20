@@ -10,6 +10,7 @@ import {
 } from 'obsidian';
 
 import KanbanPlugin from '../../main';
+import { clearScope } from '../../obsidianInternals';
 import { buildTimeArray } from '../Item/helpers';
 import { c, escapeRegExpStr } from '../helpers';
 import { applyDate, constructDatePicker, toNextMonth, toPreviousMonth } from './datepicker';
@@ -41,7 +42,7 @@ export class DateSuggest extends EditorSuggest<[]> {
     this.app = app;
     this.plugin = plugin;
 
-    [...(this.scope as any).keys].forEach((k: any) => this.scope.unregister(k));
+    clearScope(this.scope);
 
     this.suggestEl.addClass(c('date-suggest'));
 

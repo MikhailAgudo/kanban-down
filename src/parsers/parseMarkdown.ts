@@ -4,15 +4,13 @@ import { frontmatter } from 'micromark-extension-frontmatter';
 import { parseYaml } from 'obsidian';
 import { KanbanSettings, settingKeyLookup } from 'src/Settings';
 import { StateManager } from 'src/StateManager';
-import { getNormalizedPath } from 'src/helpers/renderMarkdown';
 
-import { frontmatterKey, getLinkedPageMetadata } from './common';
+import { frontmatterKey } from './common';
 import { blockidExtension, blockidFromMarkdown } from './extensions/blockid';
 import { genericWrappedExtension, genericWrappedFromMarkdown } from './extensions/genericWrapped';
 import { internalMarkdownLinks } from './extensions/internalMarkdownLink';
 import { tagExtension, tagFromMarkdown } from './extensions/tag';
 import { gfmTaskListItem, gfmTaskListItemFromMarkdown } from './extensions/taskList';
-import { FileAccessor } from './helpers/parser';
 
 function extractFrontmatter(md: string) {
   let frontmatterStart = -1;
@@ -75,7 +73,7 @@ function getExtensions(stateManager: StateManager) {
   ];
 }
 
-function getMdastExtensions(stateManager: StateManager) {
+function getMdastExtensions() {
   return [
     gfmTaskListItemFromMarkdown,
     genericWrappedFromMarkdown('date', (text, node) => {
@@ -90,73 +88,13 @@ function getMdastExtensions(stateManager: StateManager) {
       if (!text) return;
       node.time = text;
     }),
-    genericWrappedFromMarkdown('embedWikilink', (text, node) => {
-      if (!text) return;
-
-      const normalizedPath = getNormalizedPath(text);
-
-      const file = stateManager.app.metadataCache.getFirstLinkpathDest(
-        normalizedPath.root,
-        stateManager.file.path
-      );
-
-      node.fileAccessor = {
-        target: normalizedPath.root,
-        isEmbed: true,
-        stats: file?.stat,
-      } as FileAccessor;
-    }),
-    genericWrappedFromMarkdown('wikilink', (text, node) => {
-      if (!text) return;
-
-      const normalizedPath = getNormalizedPath(text);
-
-      const file = stateManager.app.metadataCache.getFirstLinkpathDest(
-        normalizedPath.root,
-        stateManager.file.path
-      );
-
-      node.fileAccessor = {
-        target: normalizedPath.root,
-        isEmbed: false,
-      } as FileAccessor;
-
-      if (file) {
-        const metadata = getLinkedPageMetadata(stateManager, file);
-
-        node.fileMetadata = metadata.fileMetadata;
-        node.fileMetadataOrder = metadata.fileMetadataOrder;
-      }
-    }),
+    genericWrappedFromMarkdown('embedWikilink'),
+    genericWrappedFromMarkdown('wikilink'),
     internalMarkdownLinks((node, isEmbed) => {
-      if (!node.url || /:\/\//.test(node.url) || !/.md$/.test(node.url)) {
-        return;
-      }
-
-      const file = stateManager.app.metadataCache.getFirstLinkpathDest(
-        decodeURIComponent(node.url),
-        stateManager.file.path
-      );
-
-      if (isEmbed) {
+      // An embedded note isn't an image, so its alt text isn't part of the card's
+      // searchable text.
+      if (isEmbed && node.url && !/:\/\//.test(node.url) && /.md$/.test(node.url)) {
         node.type = 'embedLink';
-        node.fileAccessor = {
-          target: decodeURIComponent(node.url),
-          isEmbed: true,
-          stats: file?.stat,
-        } as FileAccessor;
-      } else {
-        node.fileAccessor = {
-          target: decodeURIComponent(node.url),
-          isEmbed: false,
-        } as FileAccessor;
-
-        if (file) {
-          const metadata = getLinkedPageMetadata(stateManager, file);
-
-          node.fileMetadata = metadata.fileMetadata;
-          node.fileMetadataOrder = metadata.fileMetadataOrder;
-        }
       }
     }),
     tagFromMarkdown(),
@@ -189,7 +127,7 @@ export function parseMarkdown(stateManager: StateManager, md: string) {
     frontmatter: fileFrontmatter,
     ast: fromMarkdown(md, {
       extensions: [frontmatter(['yaml']), ...getExtensions(stateManager)],
-      mdastExtensions: [frontmatterFromMarkdown(['yaml']), ...getMdastExtensions(stateManager)],
+      mdastExtensions: [frontmatterFromMarkdown(['yaml']), ...getMdastExtensions()],
     }),
   };
 }
@@ -197,6 +135,6 @@ export function parseMarkdown(stateManager: StateManager, md: string) {
 export function parseFragment(stateManager: StateManager, md: string) {
   return fromMarkdown(md, {
     extensions: getExtensions(stateManager),
-    mdastExtensions: getMdastExtensions(stateManager),
+    mdastExtensions: getMdastExtensions(),
   });
 }

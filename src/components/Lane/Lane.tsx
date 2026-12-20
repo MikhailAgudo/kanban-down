@@ -47,10 +47,8 @@ function DraggableLaneRaw({
   const { stateManager, boardModifiers, view } = useContext(KanbanContext);
   const search = useContext(SearchContext);
 
-  const boardView = view.useViewState(frontmatterKey);
   const path = useNestedEntityPath(laneIndex);
   const laneWidth = stateManager.useSetting('lane-width');
-  const fullWidth = boardView === 'list' && stateManager.useSetting('full-list-lane-width');
   const insertionMethod = stateManager.useSetting('new-card-insertion-method');
   const quantityUnit = stateManager.useSetting('card-quantity-unit');
   const quantityFractionFormat = stateManager.useSetting('card-quantity-fraction-format');
@@ -68,10 +66,10 @@ function DraggableLaneRaw({
   }, [lane.children, quantityUnit, quantityFractionFormat]);
   const laneStyles = useMemo(
     () =>
-      !(isCollapsed && collapseDir === 'horizontal') && (fullWidth || laneWidth)
-        ? { width: fullWidth ? '100%' : `${laneWidth}px` }
+      !(isCollapsed && collapseDir === 'horizontal') && laneWidth
+        ? { width: `${laneWidth}px` }
         : undefined,
-    [fullWidth, laneWidth, isCollapsed]
+    [laneWidth, isCollapsed]
   );
 
   const elementRef = useRef<HTMLDivElement>(null);
@@ -107,7 +105,7 @@ function DraggableLaneRaw({
                 $set: shouldMarkItemsComplete,
               },
               checkChar: {
-                $set: shouldMarkItemsComplete ? getTaskStatusDone() : ' ',
+                $set: shouldMarkItemsComplete ? getTaskStatusDone(stateManager.app) : ' ',
               },
             },
           })

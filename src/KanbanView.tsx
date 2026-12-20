@@ -22,6 +22,7 @@ import { gotoNextDailyNote, gotoPrevDailyNote, hasFrontmatterKeyRaw } from './he
 import { bindMarkdownEvents } from './helpers/renderMarkdown';
 import { t } from './lang/helpers';
 import KanbanPlugin from './main';
+import { getLeafId, getMobileNavbarHeight } from './obsidianInternals';
 import { frontmatterKey } from './parsers/common';
 
 export const kanbanViewType = 'kanban';
@@ -37,13 +38,15 @@ export class KanbanView extends TextFileView implements HoverParent {
 
   activeEditor: any;
   viewSettings: KanbanViewSettings = {};
+  /** True between onload and onunload. */
+  isLoaded = false;
 
   get isPrimary(): boolean {
     return this.plugin.getStateManager(this.file)?.getAView() === this;
   }
 
   get id(): string {
-    return `${(this.leaf as any).id}:::${this.file?.path}`;
+    return `${getLeafId(this.leaf)}:::${this.file?.path}`;
   }
 
   get isShiftPressed(): boolean {
@@ -150,9 +153,10 @@ export class KanbanView extends TextFileView implements HoverParent {
 
   onload() {
     super.onload();
+    this.isLoaded = true;
     if (Platform.isMobile) {
       this.containerEl.setCssProps({
-        '--mobile-navbar-height': (this.app as any).mobileNavbar.containerEl.clientHeight + 'px',
+        '--mobile-navbar-height': getMobileNavbarHeight(this.app) + 'px',
       });
     }
 
@@ -165,6 +169,7 @@ export class KanbanView extends TextFileView implements HoverParent {
   }
 
   onunload(): void {
+    this.isLoaded = false;
     this.clearPreviewCache();
     super.onunload();
 
@@ -200,7 +205,7 @@ export class KanbanView extends TextFileView implements HoverParent {
 
   setViewData(data: string, clear?: boolean) {
     if (!hasFrontmatterKeyRaw(data)) {
-      this.plugin.kanbanFileModes[(this.leaf as any).id || this.file.path] = 'markdown';
+      this.plugin.kanbanFileModes[getLeafId(this.leaf) || this.file.path] = 'markdown';
       this.plugin.removeView(this);
       this.plugin.setMarkdownView(this.leaf, false);
 
@@ -304,7 +309,7 @@ export class KanbanView extends TextFileView implements HoverParent {
           .setIcon('lucide-file-text')
           .setSection('pane')
           .onClick(() => {
-            this.plugin.kanbanFileModes[(this.leaf as any).id || this.file.path] = 'markdown';
+            this.plugin.kanbanFileModes[getLeafId(this.leaf) || this.file.path] = 'markdown';
             this.plugin.setMarkdownView(this.leaf);
           });
       })
@@ -341,119 +346,64 @@ export class KanbanView extends TextFileView implements HoverParent {
 
     if (!stateManager) return;
 
-    if (
-      stateManager.getSetting('show-board-settings') &&
-      !this.actionButtons['show-board-settings']
-    ) {
-      this.actionButtons['show-board-settings'] = this.addAction(
-        'lucide-settings',
-        t('Open board settings'),
-        () => {
-          this.getBoardSettings();
-        }
-      );
-    } else if (
-      !stateManager.getSetting('show-board-settings') &&
-      this.actionButtons['show-board-settings']
-    ) {
-      this.actionButtons['show-board-settings'].remove();
-      delete this.actionButtons['show-board-settings'];
-    }
+    // The buttons are added once and stay until the board is cleared.
+    if (Object.keys(this.actionButtons).length) return;
 
-    if (stateManager.getSetting('show-set-view') && !this.actionButtons['show-set-view']) {
-      this.actionButtons['show-set-view'] = this.addAction(
-        'lucide-view',
-        t('Board view'),
-        (evt) => {
-          const view = this.viewSettings[frontmatterKey] || stateManager.getSetting(frontmatterKey);
-          new Menu()
-            .addItem((item) =>
-              item
-                .setTitle(t('View as board'))
-                .setIcon('lucide-trello')
-                .setChecked(view === 'basic' || view === 'board')
-                .onClick(() => this.setView('board'))
-            )
-            .addItem((item) =>
-              item
-                .setTitle(t('View as table'))
-                .setIcon('lucide-table')
-                .setChecked(view === 'table')
-                .onClick(() => this.setView('table'))
-            )
-            .addItem((item) =>
-              item
-                .setTitle(t('View as list'))
-                .setIcon('lucide-server')
-                .setChecked(view === 'list')
-                .onClick(() => this.setView('list'))
-            )
-            .showAtMouseEvent(evt);
-        }
-      );
-    } else if (!stateManager.getSetting('show-set-view') && this.actionButtons['show-set-view']) {
-      this.actionButtons['show-set-view'].remove();
-      delete this.actionButtons['show-set-view'];
-    }
+    this.actionButtons['board-settings'] = this.addAction(
+      'lucide-settings',
+      t('Open board settings'),
+      () => {
+        this.getBoardSettings();
+      }
+    );
 
-    if (stateManager.getSetting('show-search') && !this.actionButtons['show-search']) {
-      this.actionButtons['show-search'] = this.addAction('lucide-search', t('Search...'), () => {
-        this.emitter.emit('hotkey', { commandId: 'editor:open-search' });
-      });
-    } else if (!stateManager.getSetting('show-search') && this.actionButtons['show-search']) {
-      this.actionButtons['show-search'].remove();
-      delete this.actionButtons['show-search'];
-    }
+    this.actionButtons['set-view'] = this.addAction('lucide-view', t('Board view'), (evt) => {
+      const view = this.viewSettings[frontmatterKey] || stateManager.getSetting(frontmatterKey);
+      new Menu()
+        .addItem((item) =>
+          item
+            .setTitle(t('View as board'))
+            .setIcon('lucide-trello')
+            .setChecked(view !== 'list')
+            .onClick(() => this.setView('board'))
+        )
+        .addItem((item) =>
+          item
+            .setTitle(t('View as list'))
+            .setIcon('lucide-server')
+            .setChecked(view === 'list')
+            .onClick(() => this.setView('list'))
+        )
+        .showAtMouseEvent(evt);
+    });
 
-    if (
-      stateManager.getSetting('show-view-as-markdown') &&
-      !this.actionButtons['show-view-as-markdown']
-    ) {
-      this.actionButtons['show-view-as-markdown'] = this.addAction(
-        'lucide-file-text',
-        t('Open as markdown'),
-        () => {
-          this.plugin.kanbanFileModes[(this.leaf as any).id || this.file.path] = 'markdown';
-          this.plugin.setMarkdownView(this.leaf);
-        }
-      );
-    } else if (
-      !stateManager.getSetting('show-view-as-markdown') &&
-      this.actionButtons['show-view-as-markdown']
-    ) {
-      this.actionButtons['show-view-as-markdown'].remove();
-      delete this.actionButtons['show-view-as-markdown'];
-    }
+    this.actionButtons['search'] = this.addAction('lucide-search', t('Search...'), () => {
+      this.emitter.emit('hotkey', { commandId: 'editor:open-search' });
+    });
 
-    if (stateManager.getSetting('show-archive-all') && !this.actionButtons['show-archive-all']) {
-      this.actionButtons['show-archive-all'] = this.addAction(
-        'lucide-archive',
-        t('Archive completed cards'),
-        () => {
-          const stateManager = this.plugin.stateManagers.get(this.file);
-          stateManager.archiveCompletedCards();
-        }
-      );
-    } else if (
-      !stateManager.getSetting('show-archive-all') &&
-      this.actionButtons['show-archive-all']
-    ) {
-      this.actionButtons['show-archive-all'].remove();
-      delete this.actionButtons['show-archive-all'];
-    }
+    this.actionButtons['view-as-markdown'] = this.addAction(
+      'lucide-file-text',
+      t('Open as markdown'),
+      () => {
+        this.plugin.kanbanFileModes[getLeafId(this.leaf) || this.file.path] = 'markdown';
+        this.plugin.setMarkdownView(this.leaf);
+      }
+    );
 
-    if (stateManager.getSetting('show-add-list') && !this.actionButtons['show-add-list']) {
-      const btn = this.addAction('lucide-plus-circle', t('Add a list'), () => {
-        this.emitter.emit('showLaneForm', undefined);
-      });
+    this.actionButtons['archive-all'] = this.addAction(
+      'lucide-archive',
+      t('Archive completed cards'),
+      () => {
+        const stateManager = this.plugin.stateManagers.get(this.file);
+        stateManager.archiveCompletedCards();
+      }
+    );
 
-      btn.addClass(c('ignore-click-outside'));
-
-      this.actionButtons['show-add-list'] = btn;
-    } else if (!stateManager.getSetting('show-add-list') && this.actionButtons['show-add-list']) {
-      this.actionButtons['show-add-list'].remove();
-      delete this.actionButtons['show-add-list'];
-    }
+    const addList = this.addAction('lucide-plus-circle', t('Add a list'), () => {
+      this.emitter.emit('showLaneForm', undefined);
+    });
+    addList.addClass(c('ignore-click-outside'));
+    this.actionButtons['add-list'] = addList;
   };
 
   clear() {

@@ -6,7 +6,7 @@ import { BoardModifiers, getBoardModifiers } from 'src/helpers/boardModifiers';
 import { vi } from 'vitest';
 
 import { TFile } from '../mocks/obsidian';
-import { installFakeApp } from './obsidianApp';
+import { createFakeApp } from './obsidianApp';
 
 /** What Obsidian's metadata cache knows about a note. */
 export interface NoteCache {
@@ -27,7 +27,7 @@ export interface OpenBoardOptions {
 
 export const boardPath = 'Boards/Test board.md';
 
-type BaseApp = ReturnType<typeof installFakeApp>;
+type BaseApp = ReturnType<typeof createFakeApp>;
 export type FakeApp = BaseApp & {
   vault: BaseApp['vault'] & { read: (file: TFile) => Promise<string> };
   workspace: Record<string, unknown>;
@@ -84,7 +84,7 @@ export async function openBoard(
   options: OpenBoardOptions = {}
 ): Promise<OpenBoard> {
   const { globalSettings = {}, notes: noteCaches = {}, useTab = false } = options;
-  const app = installFakeApp({ useTab }) as FakeApp;
+  const app = createFakeApp({ useTab }) as FakeApp;
   const file = new TFile(boardPath);
   const disk = { content: markdown };
 

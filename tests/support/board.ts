@@ -3,7 +3,7 @@ import { StateManager } from 'src/StateManager';
 import { Board, Item, Lane } from 'src/components/types';
 
 import { TFile } from '../mocks/obsidian';
-import { installFakeApp } from './obsidianApp';
+import { createFakeApp } from './obsidianApp';
 
 export interface LoadBoardOptions {
   /** Plugin-wide settings, as set in the plugin's settings tab. */
@@ -31,7 +31,7 @@ export async function loadBoard(
   markdown: string,
   { globalSettings = {}, existingFiles = [], useTab = false }: LoadBoardOptions = {}
 ): Promise<LoadedBoard> {
-  const app = installFakeApp({ useTab });
+  const app = createFakeApp({ useTab });
   const files = new Map(existingFiles.map((path) => [path, new TFile(path)]));
   const resolve = (linkpath: string) => files.get(linkpath) ?? files.get(`${linkpath}.md`) ?? null;
   app.metadataCache.getFirstLinkpathDest = resolve as never;

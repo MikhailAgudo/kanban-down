@@ -1,6 +1,5 @@
 import { EditorSuggestContext, moment } from 'obsidian';
 import { StateManager } from 'src/StateManager';
-import { buildLinkToDailyNote } from 'src/helpers';
 
 import { getDefaultLocale } from './datePickerLocale';
 import flatpickr from './flatpickr';
@@ -9,12 +8,9 @@ import { Instance } from './flatpickr/types/instance';
 export function applyDate(ctx: EditorSuggestContext, stateManager: StateManager, date: Date) {
   const dateFormat = stateManager.getSetting('date-format');
   const dateTrigger = stateManager.getSetting('date-trigger');
-  const shouldLinkDates = stateManager.getSetting('link-date-to-daily-note');
 
   const formattedDate = moment(date).format(dateFormat);
-  const wrappedDate = shouldLinkDates
-    ? buildLinkToDailyNote(stateManager.app, formattedDate)
-    : `{${formattedDate}} `;
+  const wrappedDate = `{${formattedDate}} `;
 
   const start = { line: ctx.start.line, ch: ctx.start.ch + dateTrigger.length };
 

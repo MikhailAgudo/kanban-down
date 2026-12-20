@@ -53,6 +53,28 @@ describe('saving after a change', () => {
     expect(onEmpty).not.toHaveBeenCalled();
     b.stateManager.unregisterView(b.view);
     expect(onEmpty).toHaveBeenCalledTimes(1);
+
+    // Obsidian can close the same pane twice when a window closes.
+    b.stateManager.unregisterView(b.view);
+    expect(onEmpty).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a change to the file after its last pane closed', async () => {
+    const b = await openBoard(md);
+    b.stateManager.unregisterView(b.view);
+    b.editOnDisk(withCard('Added in another app'));
+    await b.fileChanged();
+
+    expect(cardTexts(b.board)[0]).toEqual(['A', 'B']);
+    expect(b.board.data.errors).toEqual([]);
+  });
+
+  it('opens an empty file as a board with no lists', async () => {
+    const b = await openBoard('');
+
+    expect(b.board.children).toEqual([]);
+    expect(b.board.data.errors).toEqual([]);
+    expect(b.board.data.settings['kanban-plugin']).toBe('board');
   });
 });
 
@@ -166,5 +188,44 @@ describe('reading the file back', () => {
     expect(b.card(0, 1)).not.toBe(bCard);
     expect(b.card(0, 1).data.titleRaw).toBe('B edited');
     expect(b.lane(1)).toBe(done);
+  });
+});
+
+describe('when the file cannot be read', () => {
+  it('shows the error on the board and stops saving it', async () => {
+    const b = await openBoard(md);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    b.app.vault.read = vi.fn(async () => {
+      throw new Error('The file is locked');
+    });
+    await b.fileChanged();
+
+    expect(b.board.data.errors.map((error) => error.description)).toEqual([
+      'Error: The file is locked',
+    ]);
+
+    // Saving a board that failed to load could overwrite the file with less than it holds.
+    vi.mocked(b.view.requestSave).mockClear();
+    b.modifiers.moveItemToBottom([0, 0]);
+    expect(b.view.requestSave).not.toHaveBeenCalled();
+  });
+
+  it('ignores a failed read when a newer read has replaced it', async () => {
+    const b = await openBoard(md);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const reads: Array<{ resolve: (content: string) => void; reject: (e: Error) => void }> = [];
+    b.app.vault.read = vi.fn(
+      () => new Promise<string>((resolve, reject) => reads.push({ resolve, reject }))
+    );
+
+    const first = b.fileChanged();
+    const second = b.fileChanged();
+    reads[1].resolve(withCard('Newer'));
+    await second;
+    reads[0].reject(new Error('The file is locked'));
+    await first;
+
+    expect(b.board.data.errors).toEqual([]);
+    expect(cardTexts(b.board)[0]).toEqual(['A', 'B', 'Newer']);
   });
 });

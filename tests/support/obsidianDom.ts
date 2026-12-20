@@ -121,6 +121,26 @@ define(
       this.classList.toggle(cls, value);
   }
 );
+define(nodeProto, 'getText', function (this: Node) {
+  return this.textContent ?? '';
+});
+// Obsidian's delegated listener: `listener` runs for events on elements inside this
+// one that match `selector`, and gets the matching element as its second argument.
+define(
+  elProto,
+  'on',
+  function (
+    this: Element,
+    type: string,
+    selector: string,
+    listener: (evt: Event, target: HTMLElement) => unknown
+  ) {
+    this.addEventListener(type, (evt) => {
+      const target = (evt.target as Element | null)?.closest(selector);
+      if (target && this.contains(target)) listener(evt, target as HTMLElement);
+    });
+  }
+);
 define(elProto, 'getAttr', function (this: Element, name: string) {
   return this.getAttribute(name);
 });

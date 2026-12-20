@@ -26,6 +26,7 @@ import { cleanUpTagSettings, renderTagSettings } from './settings/TagColorSettin
 
 const numberRegEx = /^\d+(?:\.\d+)?$/;
 
+// Boards saved with the removed table view ('table') open as a board.
 export type KanbanFormat = 'basic' | 'board' | 'table' | 'list';
 export type CardQuantityFractionFormat = 'mixed' | 'improper';
 
@@ -150,9 +151,34 @@ export const retiredSettingKeys: ReadonlySet<keyof KanbanSettings> = new Set<key
   'show-search',
   'show-set-view',
   'show-view-as-markdown',
+  'table-sizing',
   'tag-action',
   'tag-sort',
 ]);
+
+/**
+ * What each removed setting reads as, which is the value it had when it was never
+ * set. Settings left out read as unset (null). Nothing in the plugin reads these
+ * any more, but a board's code can still ask for them.
+ */
+export function retiredSettingValues(dateFormat: string, timeFormat: string): KanbanSettings {
+  return {
+    'archive-date-format': `${dateFormat} ${timeFormat}`,
+    'archive-date-separator': '',
+    'date-colors': [],
+    'date-display-format': dateFormat,
+    'inline-metadata-position': 'body',
+    'metadata-keys': [],
+    'show-add-list': true,
+    'show-archive-all': true,
+    'show-board-settings': true,
+    'show-search': true,
+    'show-set-view': true,
+    'show-view-as-markdown': true,
+    'tag-action': 'obsidian',
+    'tag-sort': [],
+  };
+}
 
 // Settings that are only read from the plugin settings, never from a board.
 export const globalOnlySettingKeys: ReadonlySet<keyof KanbanSettings> = new Set<
@@ -170,12 +196,6 @@ export type SettingRetriever = <K extends keyof KanbanSettings>(
   key: K,
   supplied?: KanbanSettings
 ) => KanbanSettings[K];
-
-export interface SettingRetrievers {
-  getGlobalSettings: () => KanbanSettings;
-  getGlobalSetting: SettingRetriever;
-  getSetting: SettingRetriever;
-}
 
 export interface SettingsManagerConfig {
   onSettingsChange: (newSettings: KanbanSettings) => void;

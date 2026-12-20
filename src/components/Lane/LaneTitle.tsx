@@ -29,10 +29,7 @@ export function LaneLimitCounter({
   itemCount: number;
   editState: EditState;
 }) {
-  const { stateManager } = useContext(KanbanContext);
-  const hideCount = stateManager.getSetting('hide-card-count');
-
-  if (hideCount || isEditing(editState)) return null;
+  if (isEditing(editState)) return null;
 
   return (
     <div

@@ -4,5 +4,5 @@
     "baseUrl": "..",
     "types": ["node"]
   },
-  "include": ["./**/*.ts", "./**/*.tsx", "../src/globals.d.ts", "../src/types.d.ts"]
+  "include": ["./**/*.ts", "./**/*.tsx", "../src/types.d.ts"]
 }

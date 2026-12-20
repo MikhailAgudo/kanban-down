@@ -1,8 +1,18 @@
 import { FileWithPath, fromEvent } from 'file-selector';
-import { Platform, TFile, TFolder, htmlToMarkdown, moment, parseLinktext, setIcon } from 'obsidian';
+import {
+  App,
+  FileSystemAdapter,
+  Platform,
+  TFile,
+  TFolder,
+  htmlToMarkdown,
+  moment,
+  parseLinktext,
+  setIcon,
+} from 'obsidian';
 import { StateManager } from 'src/StateManager';
 import { Path } from 'src/dnd/types';
-import { buildLinkToDailyNote } from 'src/helpers';
+import { getAttachmentPath, getObsidianDraggable } from 'src/obsidianInternals';
 import { getTaskStatusDone } from 'src/parsers/helpers/inlineMetadata';
 
 import { BoardModifiers } from '../../helpers/boardModifiers';
@@ -141,16 +151,13 @@ export function constructMenuDatePickerOnChange({
   path,
 }: ConstructMenuDatePickerOnChangeParams) {
   const dateFormat = stateManager.getSetting('date-format');
-  const shouldLinkDates = stateManager.getSetting('link-date-to-daily-note');
   const dateTrigger = stateManager.getSetting('date-trigger');
   const existingDate = hasDate ? findCardDate(stateManager, item) : null;
 
   return (dates: Date[]) => {
     const date = dates[0];
     const formattedDate = moment(date).format(dateFormat);
-    const wrappedDate = shouldLinkDates
-      ? buildLinkToDailyNote(stateManager.app, formattedDate)
-      : `{${formattedDate}}`;
+    const wrappedDate = `{${formattedDate}}`;
 
     let titleRaw: string;
 
@@ -314,7 +321,7 @@ export function constructMenuTimePickerOnChange({
   };
 }
 
-export function getItemClassModifiers(item: Item) {
+export function getItemClassModifiers(app: App, item: Item) {
   const date = item.data.metadata.date;
   const classModifiers: string[] = [];
 
@@ -332,7 +339,7 @@ export function getItemClassModifiers(item: Item) {
     }
   }
 
-  if (item.data.checked && item.data.checkChar === getTaskStatusDone()) {
+  if (item.data.checked && item.data.checkChar === getTaskStatusDone(app)) {
     classModifiers.push('is-complete');
   }
 
@@ -453,11 +460,7 @@ async function linkFromBuffer(
   ext: string,
   buffer: ArrayBuffer
 ) {
-  const path = (await (stateManager.app.vault as any).getAvailablePathForAttachments(
-    fileName,
-    ext,
-    stateManager.file
-  )) as string;
+  const path = await getAttachmentPath(stateManager.app, fileName, ext, stateManager.file);
 
   const newFile = await stateManager.app.vault.createBinary(path, buffer);
 
@@ -482,13 +485,10 @@ async function handleElectronPaste(stateManager: StateManager, win: Window & typ
           const ext = splitFile.pop();
           const fileName = splitFile.join('.');
 
-          const path = (await (stateManager.app.vault as any).getAvailablePathForAttachments(
-            fileName,
-            ext,
-            stateManager.file
-          )) as string;
+          const path = await getAttachmentPath(stateManager.app, fileName, ext, stateManager.file);
 
-          const basePath = (stateManager.app.vault.adapter as any).basePath;
+          // Pasting files from the clipboard only happens on desktop, where the vault is a folder.
+          const basePath = (stateManager.app.vault.adapter as FileSystemAdapter).getBasePath();
 
           await fs.copyFile(file, nPath.join(basePath, path));
 
@@ -538,11 +538,12 @@ function handleFiles(stateManager: StateManager, files: FileWithPath[], isPaste?
         const reader = new FileReader();
         reader.onload = async (e) => {
           try {
-            const path = (await (stateManager.app.vault as any).getAvailablePathForAttachments(
+            const path = await getAttachmentPath(
+              stateManager.app,
               fileName,
               ext,
               stateManager.file
-            )) as string;
+            );
             const newFile = await stateManager.app.vault.createBinary(
               path,
               e.target.result as ArrayBuffer
@@ -617,7 +618,7 @@ export async function handleDragOrPaste(
   e: DragEvent | ClipboardEvent,
   win: Window & typeof globalThis
 ): Promise<string[]> {
-  const draggable = (stateManager.app as any).dragManager.draggable;
+  const draggable = getObsidianDraggable(stateManager.app);
   const transfer = (e as DragEvent).view
     ? (e as DragEvent).dataTransfer
     : (e as ClipboardEvent).clipboardData;

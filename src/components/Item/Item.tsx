@@ -12,17 +12,48 @@ import {
 import { Droppable, useNestedEntityPath } from 'src/dnd/components/Droppable';
 import { DndManagerContext, EntityManagerContext } from 'src/dnd/components/context';
 import { useDragHandle } from 'src/dnd/managers/DragManager';
+import { t } from 'src/lang/helpers';
 import { frontmatterKey } from 'src/parsers/common';
 
+import { MarkdownEditor } from '../Editor/MarkdownEditor';
+import { Icon } from '../Icon/Icon';
+import {
+  MarkdownClonedPreviewRenderer,
+  MarkdownRenderer,
+} from '../MarkdownRenderer/MarkdownRenderer';
 import { KanbanContext, SearchContext } from '../context';
 import { c } from '../helpers';
 import { EditState, EditingState, Item, isEditing } from '../types';
-import { ItemCheckbox } from './ItemCheckbox';
-import { ItemContent } from './ItemContent';
 import { useItemMenu } from './ItemMenu';
-import { ItemMenuButton } from './ItemMenuButton';
-import { ItemMetadata } from './MetadataTable';
 import { getItemClassModifiers } from './helpers';
+import { useCardText } from './useCardText';
+
+/*
+ * A card's markup, all of it in this file. From the outside in, with the
+ * kanban-plugin__ prefix left off the plugin's own classes:
+ *
+ * div.item-wrapper                     drag handle
+ *   div.item  is-complete, has-tag-*   (getItemClassModifiers)
+ *     div.item-content-wrapper         double-click edits, right-click opens the menu
+ *       div.item-title-wrapper
+ *         div.item-prefix-button-wrapper > a.item-prefix-button
+ *                                      "Archive card", in lists that mark cards complete
+ *         div.item-title
+ *           div.markdown-preview-wrapper.item-markdown
+ *             div.markdown-preview-view.markdown-rendered.kanban-plugin__markdown-preview-view
+ *                 [data-kanban-source-line-start] [data-kanban-source-line-end]
+ *         or, while the card is edited:
+ *         div.item-input-wrapper > div.item-input (Obsidian's editor)
+ *         div.item-postfix-button-wrapper > a.item-postfix-button
+ *                                      "More options", or "Cancel" while editing
+ *
+ * A card that hasn't been on screen yet draws only CardPlaceholder, below.
+ *
+ * Kanban Down's stylesheet, themes and CSS snippets find a card's parts by these
+ * class names. Inline RPG Tools finds a card's text by the Markdown container's
+ * classes and its place in the file by the two data attributes. Keep all of them
+ * when this markup changes; tests/unit/ui/cardMarkup.test.tsx checks them.
+ */
 
 export interface DraggableItemProps {
   item: Item;
@@ -69,24 +100,28 @@ const ItemInner = memo(function ItemInner({ item, ...props }: ItemInnerProps) {
   if (!hasBeenVisible && !item.data.forceEditMode) {
     // A card drawn before (for example before it moved to another lane) keeps the
     // height it had, so the lane doesn't shrink and grow while the card waits.
-    const lastHeight = view?.previewCache.get(item.id)?.lastRefHeight ?? -1;
-    return (
-      <div className={c('item-content-wrapper')} aria-hidden="true">
-        {lastHeight > 0 ? (
-          <div className={c('item-title-wrapper')}>
-            <div className={c('item-title')}>
-              <div className={c('item-markdown')} style={{ height: `${lastHeight}px` }} />
-            </div>
-          </div>
-        ) : (
-          <div className={c('item-title-wrapper')} style={{ minHeight: '2.5em' }} />
-        )}
-      </div>
-    );
+    return <CardPlaceholder lastHeight={view?.previewCache.get(item.id)?.lastRefHeight ?? -1} />;
   }
 
   return <VisibleItemInner item={item} {...props} />;
 });
+
+/** Stands in for a card's content until the card first comes on screen. */
+function CardPlaceholder({ lastHeight }: { lastHeight: number }) {
+  return (
+    <div className={c('item-content-wrapper')} aria-hidden="true">
+      {lastHeight > 0 ? (
+        <div className={c('item-title-wrapper')}>
+          <div className={c('item-title')}>
+            <div className={c('item-markdown')} style={{ height: `${lastHeight}px` }} />
+          </div>
+        </div>
+      ) : (
+        <div className={c('item-title-wrapper')} style={{ minHeight: '2.5em' }} />
+      )}
+    </div>
+  );
+}
 
 const VisibleItemInner = memo(function VisibleItemInner({
   item,
@@ -130,9 +165,10 @@ const VisibleItemInner = memo(function VisibleItemInner({
   const onContextMenu: JSX.MouseEventHandler<HTMLDivElement> = useCallback(
     (e) => {
       if (isEditing(editState)) return;
+      const target = e.targetNode;
       if (
-        e.targetNode.instanceOf(HTMLAnchorElement) &&
-        (e.targetNode.hasClass('internal-link') || e.targetNode.hasClass('external-link'))
+        target?.instanceOf(HTMLAnchorElement) &&
+        (target.hasClass('internal-link') || target.hasClass('external-link'))
       ) {
         return;
       }
@@ -146,6 +182,9 @@ const VisibleItemInner = memo(function VisibleItemInner({
     [setEditState]
   );
 
+  const { onEnter, onEscape, onSubmit, onEditorChange, onTitleClick, onCheckboxContainerClick } =
+    useCardText(item, path, editState, setEditState);
+
   const ignoreAttr = useMemo(() => {
     if (isEditing(editState)) {
       return {
@@ -156,6 +195,10 @@ const VisibleItemInner = memo(function VisibleItemInner({
     return {};
   }, [editState]);
 
+  const cardSearchQuery = isMatch ? searchQuery : undefined;
+  const sourceLineOffset = item.data.sourceLineOffset;
+  const sourceLineEnd = (sourceLineOffset ?? 0) + (item.data.titleRaw.match(/\n/g) || []).length;
+
   return (
     <div
       onDblClick={onDoubleClick}
@@ -164,23 +207,76 @@ const VisibleItemInner = memo(function VisibleItemInner({
       {...ignoreAttr}
     >
       <div className={c('item-title-wrapper')} {...ignoreAttr}>
-        <ItemCheckbox
-          boardModifiers={boardModifiers}
-          item={item}
-          path={path}
-          shouldMarkItemsComplete={shouldMarkItemsComplete}
-          stateManager={stateManager}
-        />
-        <ItemContent
-          item={item}
-          searchQuery={isMatch ? searchQuery : undefined}
-          setEditState={setEditState}
-          editState={editState}
-          isStatic={isStatic}
-        />
-        <ItemMenuButton editState={editState} setEditState={setEditState} showMenu={showItemMenu} />
+        {shouldMarkItemsComplete && (
+          <div className={c('item-prefix-button-wrapper')}>
+            <a
+              onClick={() => boardModifiers.archiveItem(path)}
+              className={`${c('item-prefix-button')} clickable-icon`}
+              aria-label="Archive card"
+            >
+              <Icon name="sheets-in-box" />
+            </a>
+          </div>
+        )}
+        {!isStatic && isEditing(editState) ? (
+          <div className={c('item-input-wrapper')}>
+            <MarkdownEditor
+              editState={editState}
+              className={c('item-input')}
+              onEnter={onEnter}
+              onEscape={onEscape}
+              onSubmit={onSubmit}
+              value={item.data.titleRaw}
+              onChange={onEditorChange}
+            />
+          </div>
+        ) : (
+          <div onClick={onTitleClick} className={c('item-title')}>
+            {isStatic ? (
+              <MarkdownClonedPreviewRenderer
+                entityId={item.id}
+                className={c('item-markdown')}
+                markdownString={item.data.title}
+                searchQuery={cardSearchQuery}
+                onPointerUp={onCheckboxContainerClick}
+              />
+            ) : (
+              <MarkdownRenderer
+                entityId={item.id}
+                className={c('item-markdown')}
+                markdownString={item.data.title}
+                sourceLineOffset={sourceLineOffset}
+                sourceLineEnd={sourceLineEnd}
+                searchQuery={cardSearchQuery}
+                onPointerUp={onCheckboxContainerClick}
+              />
+            )}
+          </div>
+        )}
+        <div {...ignoreAttr} className={c('item-postfix-button-wrapper')}>
+          {isEditing(editState) ? (
+            <a
+              data-ignore-drag={true}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => setEditState(EditingState.cancel)}
+              className={`${c('item-postfix-button')} is-enabled clickable-icon`}
+              aria-label={t('Cancel')}
+            >
+              <Icon name="lucide-x" />
+            </a>
+          ) : (
+            <a
+              data-ignore-drag={true}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={showItemMenu}
+              className={`${c('item-postfix-button')} clickable-icon`}
+              aria-label={t('More options')}
+            >
+              <Icon name="lucide-more-vertical" />
+            </a>
+          )}
+        </div>
       </div>
-      <ItemMetadata searchQuery={isMatch ? searchQuery : undefined} item={item} />
     </div>
   );
 });
@@ -189,13 +285,14 @@ export const DraggableItem = memo(function DraggableItem(props: DraggableItemPro
   const elementRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const search = useContext(SearchContext);
+  const { stateManager } = useContext(KanbanContext);
 
   const { itemIndex, ...innerProps } = props;
 
   const bindHandle = useDragHandle(measureRef, measureRef);
 
   const isMatch = search?.query ? innerProps.item.data.titleSearch.includes(search.query) : false;
-  const classModifiers: string[] = getItemClassModifiers(innerProps.item);
+  const classModifiers: string[] = getItemClassModifiers(stateManager.app, innerProps.item);
 
   return (
     <div

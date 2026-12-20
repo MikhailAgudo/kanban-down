@@ -1,5 +1,5 @@
 import KanbanPlugin from 'src/main';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 // The date and time pickers need more of Obsidian's editor than the stand-in has.
 vi.mock('src/components/Editor/suggest', () => ({ TimeSuggest: class {}, DateSuggest: class {} }));
@@ -36,8 +36,6 @@ function setUp() {
   }));
   const app = anything();
   app.embedRegistry = { embedByExtension: { md } };
-  // Some plugin code still reads the global `app`.
-  Object.assign(globalThis, { app });
 
   const plugin = new KanbanPlugin(app, {} as never) as any;
   plugin.app = app;
@@ -56,10 +54,6 @@ function setUp() {
   }
   return { plugin: plugin as KanbanPlugin, buildEmbed: md };
 }
-
-afterEach(() => {
-  delete (globalThis as { app?: unknown }).app;
-});
 
 describe('Obsidian’s editor class', () => {
   it('is not looked up while the plugin loads', async () => {

@@ -128,12 +128,11 @@ describe('dates and times', () => {
   // The plugin writes dates this way when "Link dates to daily notes" is on and the
   // vault uses Markdown links (see tests/unit/components/cardDates.test.ts).
   describe('dates written as Markdown links', () => {
-    it('reads the date and time, and does not treat the date as the card’s linked note', async () => {
+    it('reads the date and time', async () => {
       const item = await card('Session @[2026-12-20](2026-12-20.md) @@{19:30}');
 
       expect(item.data.metadata.dateStr).toBe('2026-12-20');
       expect(item.data.metadata.time?.format('YYYY-MM-DD HH:mm')).toBe('2026-12-20 19:30');
-      expect(item.data.metadata.fileAccessor).toBeUndefined();
     });
 
     it('uses the date trigger and format from settings, and a daily notes folder', async () => {
@@ -156,10 +155,8 @@ describe('dates and times', () => {
       ]);
 
       expect(plain.data.metadata.dateStr).toBeUndefined();
-      expect(plain.data.metadata.fileAccessor?.target).toBe('2026-12-20.md');
       expect(ownLine.data.metadata.dateStr).toBeUndefined();
       expect(mention.data.metadata.dateStr).toBeUndefined();
-      expect(mention.data.metadata.fileAccessor?.target).toBe('Ana.md');
       expect(room.data.metadata.dateStr).toBeUndefined();
       expect(glued.data.metadata.dateStr).toBeUndefined();
     });
@@ -211,34 +208,6 @@ describe('hand-written indentation', () => {
 });
 
 describe('links', () => {
-  it('finds the note each card links to', async () => {
-    const { board } = await loadBoard(fixture('links.md'), {
-      existingFiles: ['Note A.md', 'Note B.md', 'Note C.md', 'Note D.md', 'map.png'],
-    });
-    const accessors = board.children[0].children.map((item) => {
-      const accessor = item.data.metadata.fileAccessor;
-      return accessor ? { target: accessor.target, isEmbed: accessor.isEmbed } : null;
-    });
-
-    expect(accessors).toEqual([
-      { target: 'Note A', isEmbed: false },
-      { target: 'Note B', isEmbed: false },
-      { target: 'Note C', isEmbed: false },
-      { target: 'map.png', isEmbed: true },
-      { target: 'Note D.md', isEmbed: false },
-      null,
-      { target: 'Does not exist', isEmbed: false },
-    ]);
-  });
-
-  it('attaches the linked note when it exists', async () => {
-    const { board } = await loadBoard(fixture('links.md'), { existingFiles: ['Note A.md'] });
-    const [linked, , , , , , missing] = board.children[0].children;
-
-    expect(linked.data.metadata.file?.path).toBe('Note A.md');
-    expect(missing.data.metadata.file).toBeUndefined();
-  });
-
   it('loads a board that embeds a Markdown link to a missing note', async () => {
     const item = await card('Embedded ![Missing](Missing%20note.md)');
     expect(item.data.titleRaw).toBe('Embedded ![Missing](Missing%20note.md)');

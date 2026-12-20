@@ -1,10 +1,11 @@
 import update from 'immutability-helper';
-import { Menu, Platform, TFile, TFolder } from 'obsidian';
+import { Menu, Platform, TFolder } from 'obsidian';
 import { Dispatch, StateUpdater, useCallback } from 'preact/hooks';
 import { StateManager } from 'src/StateManager';
 import { Path } from 'src/dnd/types';
 import { moveEntity } from 'src/dnd/util/data';
 import { t } from 'src/lang/helpers';
+import { createNewMarkdownFile, setSubmenu } from 'src/obsidianInternals';
 
 import { BoardModifiers } from '../../helpers/boardModifiers';
 import { applyTemplate, escapeRegExpStr, generateInstanceId } from '../helpers';
@@ -73,10 +74,11 @@ export function useItemMenu({
                 ? (stateManager.app.vault.getAbstractFileByPath(newNoteFolder as string) as TFolder)
                 : stateManager.app.fileManager.getNewFileParent(stateManager.file.path);
 
-              const newFile = (await (stateManager.app.fileManager as any).createNewMarkdownFile(
+              const newFile = await createNewMarkdownFile(
+                stateManager.app,
                 targetFolder,
                 sanitizedTitle
-              )) as TFile;
+              );
 
               const newLeaf = stateManager.app.workspace.splitActiveLeaf();
 
@@ -100,7 +102,7 @@ export function useItemMenu({
             .onClick(() => {
               if (item.data.blockId) {
                 navigator.clipboard.writeText(
-                  `${this.app.fileManager.generateMarkdownLink(
+                  `${stateManager.app.fileManager.generateMarkdownLink(
                     stateManager.file,
                     '',
                     '#^' + item.data.blockId
@@ -110,7 +112,7 @@ export function useItemMenu({
                 const id = generateInstanceId(6);
 
                 navigator.clipboard.writeText(
-                  `${this.app.fileManager.generateMarkdownLink(stateManager.file, '', '#^' + id)}`
+                  `${stateManager.app.fileManager.generateMarkdownLink(stateManager.file, '', '#^' + id)}`
                 );
 
                 boardModifiers.updateItem(
@@ -279,12 +281,9 @@ export function useItemMenu({
         addMoveToOptions(menu);
       } else {
         menu.addItem((item) => {
-          const submenu = (item as any)
-            .setTitle(t('Move to list'))
-            .setIcon('lucide-square-kanban')
-            .setSubmenu();
-
-          addMoveToOptions(submenu);
+          item.setTitle(t('Move to list')).setIcon('lucide-square-kanban');
+          // Without submenus, the lists follow the "Move to list" item.
+          addMoveToOptions(setSubmenu(item) ?? menu);
         });
       }
 

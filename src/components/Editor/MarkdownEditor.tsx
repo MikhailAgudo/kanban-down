@@ -2,11 +2,17 @@ import { insertBlankLine } from '@codemirror/commands';
 import { EditorSelection, Extension, Prec } from '@codemirror/state';
 import { EditorView, ViewUpdate, keymap, placeholder as placeholderExt } from '@codemirror/view';
 import classcat from 'classcat';
-import { EditorPosition, Editor as ObsidianEditor, Platform } from 'obsidian';
+import { EditorPosition, Notice, Editor as ObsidianEditor, Platform } from 'obsidian';
 import { MutableRefObject, useContext, useEffect, useRef } from 'preact/compat';
 import { KanbanView } from 'src/KanbanView';
 import { StateManager } from 'src/StateManager';
 import { t } from 'src/lang/helpers';
+import {
+  appForCardEditor,
+  enterVimInsertMode,
+  getVaultConfig,
+  updateMobileToolbar,
+} from 'src/obsidianInternals';
 
 import { KanbanContext } from '../context';
 import { c, noop } from '../helpers';
@@ -30,31 +36,6 @@ interface MarkdownEditorProps {
 export function allowNewLine(stateManager: StateManager, mod: boolean, shift: boolean) {
   if (Platform.isMobile) return !(mod || shift);
   return stateManager.getSetting('new-line-trigger') === 'enter' ? !(mod || shift) : mod || shift;
-}
-
-function getEditorAppProxy(view: KanbanView) {
-  return new Proxy(view.app, {
-    get(target, prop, reveiver) {
-      if (prop === 'vault') {
-        return new Proxy(view.app.vault, {
-          get(target, prop, reveiver) {
-            if (prop === 'config') {
-              return new Proxy((view.app.vault as any).config, {
-                get(target, prop, reveiver) {
-                  if (['showLineNumber', 'foldHeading', 'foldIndent'].includes(prop as string)) {
-                    return false;
-                  }
-                  return Reflect.get(target, prop, reveiver);
-                },
-              });
-            }
-            return Reflect.get(target, prop, reveiver);
-          },
-        });
-      }
-      return Reflect.get(target, prop, reveiver);
-    },
-  });
 }
 
 function getMarkdownController(
@@ -81,18 +62,77 @@ function getMarkdownController(
   };
 }
 
-function setInsertMode(cm: EditorView) {
-  const vim = getVimPlugin(cm);
-  if (vim) {
-    (window as any).CodeMirrorAdapter?.Vim?.enterInsertMode(vim);
-  }
+type EnterHandler = MarkdownEditorProps['onEnter'];
+
+/** Enter, Mod-Enter (each with or without Shift) and Escape in a card or lane editor. */
+function cardKeymap(
+  onEnter: EnterHandler,
+  onEscape: MarkdownEditorProps['onEscape'],
+  newLine: (cm: EditorView) => void
+) {
+  const makeEnterHandler = (mod: boolean, shift: boolean) => (cm: EditorView) => {
+    const didRun = onEnter(cm, mod, shift);
+    if (!didRun) newLine(cm);
+    return true;
+  };
+
+  return Prec.highest(
+    keymap.of([
+      {
+        key: 'Enter',
+        run: makeEnterHandler(false, false),
+        shift: makeEnterHandler(false, true),
+        preventDefault: true,
+      },
+      {
+        key: 'Mod-Enter',
+        run: makeEnterHandler(true, false),
+        shift: makeEnterHandler(true, true),
+        preventDefault: true,
+      },
+      {
+        key: 'Escape',
+        run: (cm) => {
+          onEscape(cm);
+          return false;
+        },
+        preventDefault: true,
+      },
+    ])
+  );
 }
 
-function getVimPlugin(cm: EditorView): string {
-  return (cm as any)?.plugins?.find((p: any) => {
-    if (!p?.value) return false;
-    return 'useNextTextInput' in p.value && 'waitForCopy' in p.value;
-  })?.value?.cm;
+let toldAboutPlainEditor = false;
+
+/**
+ * Where Obsidian's editor class can't be found (see getMarkdownEditorClass), cards
+ * are edited in a plain CodeMirror editor: the same keys, without Obsidian's
+ * Markdown editing features.
+ */
+function createPlainEditor(
+  parent: HTMLElement,
+  stateManager: StateManager,
+  { value, placeholder, onEnter, onEscape, onChange, onPaste }: MarkdownEditorProps
+) {
+  if (!toldAboutPlainEditor) {
+    toldAboutPlainEditor = true;
+    new Notice(
+      "Kanban Down couldn't load Obsidian's editor, so cards are edited as plain text. " +
+        'An update of Kanban Down may fix this.'
+    );
+  }
+
+  const extensions: Extension[] = [
+    EditorView.lineWrapping,
+    stateManagerField.init(() => stateManager),
+    datePlugins,
+    cardKeymap(onEnter, onEscape, (cm) => insertBlankLine(cm)),
+  ];
+  if (placeholder) extensions.push(placeholderExt(placeholder));
+  if (onPaste) extensions.push(Prec.high(EditorView.domEventHandlers({ paste: onPaste })));
+  if (onChange) extensions.push(EditorView.updateListener.of(onChange));
+
+  return new EditorView({ parent, doc: value || '', extensions });
 }
 
 export function MarkdownEditor({
@@ -112,7 +152,33 @@ export function MarkdownEditor({
   const internalRef = useRef<EditorView>();
 
   useEffect(() => {
-    class Editor extends view.plugin.MarkdownEditor {
+    const ObsidianEditorClass = view.plugin.MarkdownEditor;
+    if (!ObsidianEditorClass) {
+      const cm = createPlainEditor(elRef.current, stateManager, {
+        value,
+        placeholder,
+        onEnter,
+        onEscape,
+        onChange,
+        onPaste,
+        onSubmit,
+        className,
+      });
+      internalRef.current = cm;
+      if (editorRef) editorRef.current = cm;
+      if (isEditing(editState)) {
+        cm.dispatch({ selection: EditorSelection.single(cm.posAtCoords(editState, false)) });
+      }
+      cm.focus();
+
+      return () => {
+        cm.destroy();
+        internalRef.current = null;
+        if (editorRef) editorRef.current = null;
+      };
+    }
+
+    class Editor extends ObsidianEditorClass {
       isKanbanEditor = true;
 
       showTasksPluginAutoSuggest(
@@ -148,7 +214,7 @@ export function MarkdownEditor({
                 evt.win.setTimeout(() => {
                   this.app.workspace.activeEditor = this.owner;
                   if (Platform.isMobile) {
-                    this.app.mobileToolbar.update();
+                    updateMobileToolbar(view.app);
                   }
                 });
                 return true;
@@ -156,7 +222,7 @@ export function MarkdownEditor({
               blur: () => {
                 if (Platform.isMobile) {
                   view.contentEl.removeClass('is-mobile-editing');
-                  this.app.mobileToolbar.update();
+                  updateMobileToolbar(view.app);
                 }
                 return true;
               },
@@ -175,42 +241,14 @@ export function MarkdownEditor({
           );
         }
 
-        const makeEnterHandler = (mod: boolean, shift: boolean) => (cm: EditorView) => {
-          const didRun = onEnter(cm, mod, shift);
-          if (didRun) return true;
-          if (this.app.vault.getConfig('smartIndentList')) {
-            this.editor.newlineAndIndentContinueMarkdownList();
-          } else {
-            insertBlankLine(cm as any);
-          }
-          return true;
-        };
-
         extensions.push(
-          Prec.highest(
-            keymap.of([
-              {
-                key: 'Enter',
-                run: makeEnterHandler(false, false),
-                shift: makeEnterHandler(false, true),
-                preventDefault: true,
-              },
-              {
-                key: 'Mod-Enter',
-                run: makeEnterHandler(true, false),
-                shift: makeEnterHandler(true, true),
-                preventDefault: true,
-              },
-              {
-                key: 'Escape',
-                run: (cm) => {
-                  onEscape(cm);
-                  return false;
-                },
-                preventDefault: true,
-              },
-            ])
-          )
+          cardKeymap(onEnter, onEscape, (cm) => {
+            if (getVaultConfig(view.app, 'smartIndentList')) {
+              this.editor.newlineAndIndentContinueMarkdownList();
+            } else {
+              insertBlankLine(cm);
+            }
+          })
         );
 
         return extensions;
@@ -218,7 +256,7 @@ export function MarkdownEditor({
     }
 
     const controller = getMarkdownController(view, () => editor.editor);
-    const app = getEditorAppProxy(view);
+    const app = appForCardEditor(view.app);
     const editor = view.plugin.addChild(new (Editor as any)(app, elRef.current, controller));
     const cm: EditorView = editor.cm;
 
@@ -234,7 +272,7 @@ export function MarkdownEditor({
       });
 
       cm.dom.win.setTimeout(() => {
-        setInsertMode(cm);
+        enterVimInsertMode(cm);
       });
     }
 
@@ -256,7 +294,7 @@ export function MarkdownEditor({
 
         if (app.workspace.activeEditor === controller) {
           app.workspace.activeEditor = null;
-          (app as any).mobileToolbar.update();
+          updateMobileToolbar(app);
           view.contentEl.removeClass('is-mobile-editing');
         }
       }

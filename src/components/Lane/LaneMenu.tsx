@@ -3,10 +3,11 @@ import { Menu, Platform } from 'obsidian';
 import { Dispatch, StateUpdater, useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import { Path } from 'src/dnd/types';
 import { defaultSort } from 'src/helpers/util';
+import { anyToString } from 'src/helpers/valueToString';
 import { t } from 'src/lang/helpers';
+import { setSubmenu } from 'src/obsidianInternals';
 import { lableToName } from 'src/parsers/helpers/inlineMetadata';
 
-import { anyToString } from '../Item/MetadataTable';
 import { KanbanContext } from '../context';
 import { c, generateInstanceId } from '../helpers';
 import { EditState, Lane, LaneSort, LaneTemplate } from '../types';
@@ -235,7 +236,6 @@ export function useSettingsMenu({ setEditState, path, lane }: UseSettingsMenuPar
             .setIcon('arrow-down-up')
             .setTitle(t('Sort by tags'))
             .onClick(() => {
-              const tagSortOrder = stateManager.getSetting('tag-sort');
               const children = lane.children.slice();
               const desc = lane.data.sorted === LaneSort.TagsAsc ? true : false;
 
@@ -246,17 +246,6 @@ export function useSettingsMenu({ setEditState, path, lane }: UseSettingsMenuPar
                 if (!tagsA?.length && !tagsB?.length) return 0;
                 if (!tagsA?.length) return 1;
                 if (!tagsB?.length) return -1;
-
-                const aSortOrder =
-                  tagSortOrder?.findIndex((sort) => tagsA.includes(sort.tag)) ?? -1;
-                const bSortOrder =
-                  tagSortOrder?.findIndex((sort) => tagsB.includes(sort.tag)) ?? -1;
-
-                if (aSortOrder > -1 && bSortOrder < 0) return desc ? 1 : -1;
-                if (bSortOrder > -1 && aSortOrder < 0) return desc ? -1 : 1;
-                if (aSortOrder > -1 && bSortOrder > -1) {
-                  return desc ? bSortOrder - aSortOrder : aSortOrder - bSortOrder;
-                }
 
                 if (desc) return defaultSort(tagsB.join(''), tagsA.join(''));
                 return defaultSort(tagsA.join(''), tagsB.join(''));
@@ -332,9 +321,9 @@ export function useSettingsMenu({ setEditState, path, lane }: UseSettingsMenuPar
       addSortOptions(menu);
     } else {
       menu.addItem((item) => {
-        const submenu = (item as any).setTitle(t('Sort by')).setIcon('arrow-down-up').setSubmenu();
-
-        addSortOptions(submenu);
+        item.setTitle(t('Sort by')).setIcon('arrow-down-up');
+        // Without submenus, the options follow the "Sort by" item.
+        addSortOptions(setSubmenu(item) ?? menu);
       });
     }
 

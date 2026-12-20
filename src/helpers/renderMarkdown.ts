@@ -1,33 +1,6 @@
 import { Keymap, Menu } from 'obsidian';
 import { KanbanView } from 'src/KanbanView';
-
-const noBreakSpace = /\u00A0/g;
-
-interface NormalizedPath {
-  root: string;
-  subpath: string;
-  alias: string;
-}
-
-export function getNormalizedPath(path: string): NormalizedPath {
-  const stripped = path.replace(noBreakSpace, ' ').normalize('NFC');
-
-  // split on first occurance of '|'
-  // "root#subpath##subsubpath|alias with |# chars"
-  //             0            ^        1
-  const splitOnAlias = stripped.split(/\|(.*)/);
-
-  // split on first occurance of '#' (in substring)
-  // "root#subpath##subsubpath"
-  //   0  ^        1
-  const splitOnHash = splitOnAlias[0].split(/#(.*)/);
-
-  return {
-    root: splitOnHash[0],
-    subpath: splitOnHash[1] ? '#' + splitOnHash[1] : '',
-    alias: splitOnAlias[1] || '',
-  };
-}
+import { addExternalLinkMenuItems, openGlobalSearch, setMenuSections } from 'src/obsidianInternals';
 
 export function applyCheckboxIndexes(dom: HTMLElement) {
   const checkboxes = dom.querySelectorAll('.task-list-item-checkbox');
@@ -39,6 +12,9 @@ export function applyCheckboxIndexes(dom: HTMLElement) {
 
 export function bindMarkdownEvents(view: KanbanView) {
   const { contentEl, app } = view;
+
+  // Links resolve relative to the board's note.
+  const sourcePath = () => view.file?.path ?? '';
 
   const parseLink = (el: HTMLElement) => {
     const href = el.getAttr('data-href') || el.getAttr('href');
@@ -57,7 +33,7 @@ export function bindMarkdownEvents(view: KanbanView) {
     if (!link) return;
 
     evt.preventDefault();
-    app.workspace.openLinkText(link.href, view.file.path, Keymap.isModEvent(evt));
+    app.workspace.openLinkText(link.href, sourcePath(), Keymap.isModEvent(evt));
   };
 
   contentEl.on('click', 'a.internal-link', onLinkClick);
@@ -70,8 +46,8 @@ export function bindMarkdownEvents(view: KanbanView) {
     if (!link) return;
 
     const menu = new Menu();
-    (menu as any).addSections(['title', 'open', 'action', 'view', 'info', '', 'danger']);
-    (app.workspace as any).handleLinkContextMenu(menu, link.href, view.file.path);
+    setMenuSections(menu, ['title', 'open', 'action', 'view', 'info', '', 'danger']);
+    app.workspace.handleLinkContextMenu(menu, link.href, sourcePath());
     menu.showAtMouseEvent(evt);
   });
   contentEl.on('mouseover', 'a.internal-link', (evt: MouseEvent, targetEl: HTMLElement) => {
@@ -83,7 +59,7 @@ export function bindMarkdownEvents(view: KanbanView) {
       hoverParent: view,
       targetEl,
       linktext: link.href,
-      sourcePath: view.file.path,
+      sourcePath: sourcePath(),
     });
   });
   contentEl.on('click', 'a.external-link', (evt: MouseEvent, targetEl: HTMLElement) => {
@@ -108,7 +84,7 @@ export function bindMarkdownEvents(view: KanbanView) {
     if (!link) return;
 
     const menu = new Menu();
-    (menu as any).addSections([
+    setMenuSections(menu, [
       'title',
       'open',
       'selection',
@@ -119,21 +95,13 @@ export function bindMarkdownEvents(view: KanbanView) {
       '',
       'danger',
     ]);
-    (app.workspace as any).handleExternalLinkContextMenu(menu, link.href);
+    addExternalLinkMenuItems(app, menu, link.href);
     menu.showAtMouseEvent(evt);
   });
   contentEl.on('click', 'a.tag', (evt: MouseEvent, targetEl: HTMLElement) => {
     if (evt.button !== 0) return;
 
     const tag = targetEl.getText();
-    const searchPlugin = (app as any).internalPlugins.getPluginById('global-search');
-    const stateManager = view.plugin.getStateManager(view.file);
-    const tagAction = stateManager.getSetting('tag-action');
-
-    if (tagAction === 'kanban') {
-      view.emitter.emit('hotkey', { commandId: 'editor:open-search', data: tag });
-    } else if (searchPlugin) {
-      searchPlugin.instance.openGlobalSearch(`tag:${tag}`);
-    }
+    openGlobalSearch(app, `tag:${tag}`);
   });
 }

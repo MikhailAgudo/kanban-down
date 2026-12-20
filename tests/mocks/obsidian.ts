@@ -105,7 +105,9 @@ export class Vault {
 // Classes the plugin extends or instantiates at import time. Tests that exercise
 // them should replace these with richer fakes.
 export class App {}
-export class Plugin extends Component {}
+export class Plugin extends Component {
+  registerHoverLinkSource() {}
+}
 export class ItemView extends Component {}
 export class FileView extends ItemView {}
 export class TextFileView extends FileView {
@@ -166,6 +168,12 @@ export class MenuItem {
 export class Menu {
   static lastShown: Menu | null = null;
   items: MenuItem[] = [];
+  /** The order of sections, which Obsidian's own link menus set. */
+  sections: string[] = [];
+  addSections(sections: string[]) {
+    this.sections = sections;
+    return this;
+  }
   addItem(cb: (item: MenuItem) => unknown) {
     const item = new MenuItem();
     this.items.push(item);

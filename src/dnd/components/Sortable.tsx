@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useMemo, useRef } from 'preact/hooks';
 
 import { SortManager } from '../managers/SortManager';
 import { Axis, WithChildren } from '../types';
@@ -41,16 +41,4 @@ export function Sortable({ axis, children, onSortChange }: SortableProps) {
   }
 
   return <SortManagerContext.Provider value={sortManager}>{children}</SortManagerContext.Provider>;
-}
-
-export function useIsSorting() {
-  const sortManager = useContext(SortManagerContext);
-  const [isSorting, setIsSorting] = useState(false);
-
-  useEffect(() => {
-    sortManager.addSortNotifier(setIsSorting);
-    return () => sortManager.removeSortNotifier(setIsSorting);
-  }, [sortManager]);
-
-  return isSorting;
 }

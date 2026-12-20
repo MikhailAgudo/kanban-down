@@ -1,8 +1,7 @@
-import { moment } from 'obsidian';
 import { h, render } from 'preact';
 import { getItemClassModifiers } from 'src/components/Item/helpers';
-import { getDateColorFn, getTagColorFn, useSearchValue } from 'src/components/helpers';
-import { Board, DateColor } from 'src/components/types';
+import { getTagColorFn, useSearchValue } from 'src/components/helpers';
+import { Board } from 'src/components/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { boardMarkdown, openBoard } from '../../support/kanban';
@@ -15,57 +14,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
-});
-
-const day = (iso: string) => moment(iso, 'YYYY-MM-DD');
-
-describe('date colors', () => {
-  // The options in the board settings: "Today", "After now", "Before now", and
-  // "Between now and <n> <hours|days|weeks|months> <after now|before now>".
-  const today: DateColor = { isToday: true, color: 'red' };
-  const afterNow: DateColor = { isAfter: true, color: 'blue' };
-  const beforeNow: DateColor = { isBefore: true, color: 'gray' };
-  const next3Days: DateColor = { distance: 3, unit: 'days', direction: 'after', color: 'orange' };
-  const nextWeek: DateColor = { distance: 1, unit: 'weeks', direction: 'after', color: 'yellow' };
-  const last2Days: DateColor = { distance: 2, unit: 'days', direction: 'before', color: 'pink' };
-
-  const colorOf = (rules: DateColor[], date: moment.Moment) => getDateColorFn(rules)(date)?.color;
-
-  it('colors today’s date with the "Today" rule', () => {
-    expect(colorOf([afterNow, beforeNow, today], day('2026-12-14'))).toBe('red');
-    expect(colorOf([today], day('2026-12-15'))).toBeUndefined();
-    expect(colorOf([today], day('2026-12-13'))).toBeUndefined();
-  });
-
-  it('uses the closest range for upcoming dates, whatever order the rules are in', () => {
-    const rules = [afterNow, nextWeek, next3Days];
-    expect(colorOf(rules, day('2026-12-16'))).toBe('orange');
-    expect(colorOf(rules, day('2026-12-17'))).toBe('orange');
-    expect(colorOf(rules, day('2026-12-19'))).toBe('yellow');
-    expect(colorOf(rules, day('2027-01-30'))).toBe('blue');
-  });
-
-  it('colors recent past dates with a "before now" range, and older ones with "Before now"', () => {
-    const rules = [beforeNow, last2Days];
-    expect(colorOf(rules, day('2026-12-12'))).toBe('pink');
-    expect(colorOf(rules, day('2026-12-01'))).toBe('gray');
-  });
-
-  it('uses hours when the range is set in hours', () => {
-    const next3Hours: DateColor = {
-      distance: 3,
-      unit: 'hours',
-      direction: 'after',
-      color: 'green',
-    };
-    expect(colorOf([next3Hours], moment('2026-12-14 11:30', 'YYYY-MM-DD HH:mm'))).toBe('green');
-    expect(colorOf([next3Hours], moment('2026-12-14 13:30', 'YYYY-MM-DD HH:mm'))).toBeUndefined();
-  });
-
-  it('leaves a date uncolored when no rule matches', () => {
-    expect(getDateColorFn([next3Days])(day('2026-12-01'))).toBeNull();
-    expect(getDateColorFn([])(day('2026-12-14'))).toBeNull();
-  });
 });
 
 describe('tag colors', () => {
@@ -95,7 +43,7 @@ describe('tag colors', () => {
 describe('card classes for styling', () => {
   async function classesOf(cardLine: string) {
     const b = await openBoard(boardMarkdown({ Todo: [cardLine] }));
-    return getItemClassModifiers(b.card(0, 0));
+    return getItemClassModifiers(b.app as never, b.card(0, 0));
   }
 
   it('marks cards as due today, in the past or in the future', async () => {

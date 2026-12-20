@@ -1,6 +1,5 @@
 import animateScrollTo from 'animated-scroll-to';
 import classcat from 'classcat';
-import update from 'immutability-helper';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/compat';
 import { KanbanView } from 'src/KanbanView';
 import { StateManager } from 'src/StateManager';
@@ -17,14 +16,20 @@ import { frontmatterKey } from '../parsers/common';
 import { Icon } from './Icon/Icon';
 import { Lanes } from './Lane/Lane';
 import { LaneForm } from './Lane/LaneForm';
-import { TableView } from './Table/Table';
 import { KanbanContext, SearchContext } from './context';
 import { baseClassName, c, useSearchValue } from './helpers';
 import { DataTypes } from './types';
 
 const boardScrollTiggers = [DataTypes.Item, DataTypes.Lane];
 const boardAccepts = [DataTypes.Lane];
+/** How far a wheel step scrolls the board sideways, as a share of its vertical distance. */
 const boardWheelScrollScale = 0.61;
+/** A wheel event more than this many ms after the last one starts a new gesture. */
+const boardWheelGestureGapMs = 220;
+/** A pointer that moved more than this many px since the gesture began ends it. */
+const boardWheelPointerTolerancePx = 2;
+/** The line height used for wheel steps counted in lines, when the board has none. */
+const defaultWheelLineHeightPx = 16;
 const nativeWheelTargetSelector = `.${c('lane-items')}, input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="textbox"], .cm-editor`;
 
 interface BoardWheelGesture {
@@ -71,8 +76,6 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
   );
 
   const filePath = stateManager.file.path;
-  const maxArchiveLength = stateManager.useSetting('max-archive-size');
-  const dateColors = stateManager.useSetting('date-colors');
   const tagColors = stateManager.useSetting('tag-colors');
   const boardView = view.useViewState(frontmatterKey);
 
@@ -123,7 +126,11 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
       const board = event.currentTarget as HTMLElement;
       let gesture = boardWheelGestureRef.current;
 
-      if (gesture && (gesture.board !== board || event.timeStamp - gesture.lastEventTime > 220)) {
+      if (
+        gesture &&
+        (gesture.board !== board ||
+          event.timeStamp - gesture.lastEventTime > boardWheelGestureGapMs)
+      ) {
         gesture = null;
         boardWheelGestureRef.current = null;
       }
@@ -131,8 +138,8 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
       const isNativeScrollTarget = target?.closest(nativeWheelTargetSelector);
       const pointerMoved =
         gesture &&
-        (Math.abs(event.clientX - gesture.pointerX) > 2 ||
-          Math.abs(event.clientY - gesture.pointerY) > 2);
+        (Math.abs(event.clientX - gesture.pointerX) > boardWheelPointerTolerancePx ||
+          Math.abs(event.clientY - gesture.pointerY) > boardWheelPointerTolerancePx);
 
       if (event.shiftKey || event.deltaX !== 0 || event.deltaY === 0) {
         resetBoardWheelGesture();
@@ -150,7 +157,7 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
         const lineHeight = parseFloat(
           board.ownerDocument.defaultView?.getComputedStyle(board).lineHeight || ''
         );
-        scrollDelta *= Number.isFinite(lineHeight) ? lineHeight : 16;
+        scrollDelta *= Number.isFinite(lineHeight) ? lineHeight : defaultWheelLineHeightPx;
       } else if (event.deltaMode === 2) {
         scrollDelta *= board.clientHeight;
       }
@@ -234,24 +241,6 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
     };
   }, [searchQuery, view]);
 
-  useEffect(() => {
-    if (maxArchiveLength === undefined || maxArchiveLength === -1) {
-      return;
-    }
-
-    if (typeof maxArchiveLength === 'number' && boardData?.data.archive.length > maxArchiveLength) {
-      stateManager.setState((board) =>
-        update(board, {
-          data: {
-            archive: {
-              $set: board.data.archive.slice(maxArchiveLength * -1),
-            },
-          },
-        })
-      );
-    }
-  }, [boardData?.data.archive.length, maxArchiveLength]);
-
   const boardModifiers = useMemo(() => {
     return getBoardModifiers(view, stateManager);
   }, [stateManager, view]);
@@ -263,7 +252,7 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
       boardModifiers,
       filePath,
     };
-  }, [view, stateManager, boardModifiers, filePath, dateColors, tagColors]);
+  }, [view, stateManager, boardModifiers, filePath, tagColors]);
 
   const html5DragHandlers = createHTMLDndHandlers(stateManager);
 
@@ -350,35 +339,31 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
                 </a>
               </div>
             )}
-            {boardView === 'table' ? (
-              <TableView boardData={boardData} stateManager={stateManager} />
-            ) : (
-              <ScrollContainer
-                id={view.id}
-                className={classcat([
-                  c('board'),
-                  {
-                    [c('horizontal')]: boardView !== 'list',
-                    [c('vertical')]: boardView === 'list',
-                    'is-adding-lane': isLaneFormVisible,
-                  },
-                ])}
-                triggerTypes={boardScrollTiggers}
-                onWheel={boardView === 'list' ? undefined : onBoardWheel}
-                onPointerDown={onBoardPointerDown}
-              >
-                <div>
-                  <Sortable axis={axis}>
-                    <Lanes lanes={boardData.children} collapseDir={axis} />
-                    <SortPlaceholder
-                      accepts={boardAccepts}
-                      className={c('lane-placeholder')}
-                      index={boardData.children.length}
-                    />
-                  </Sortable>
-                </div>
-              </ScrollContainer>
-            )}
+            <ScrollContainer
+              id={view.id}
+              className={classcat([
+                c('board'),
+                {
+                  [c('horizontal')]: boardView !== 'list',
+                  [c('vertical')]: boardView === 'list',
+                  'is-adding-lane': isLaneFormVisible,
+                },
+              ])}
+              triggerTypes={boardScrollTiggers}
+              onWheel={boardView === 'list' ? undefined : onBoardWheel}
+              onPointerDown={onBoardPointerDown}
+            >
+              <div>
+                <Sortable axis={axis}>
+                  <Lanes lanes={boardData.children} collapseDir={axis} />
+                  <SortPlaceholder
+                    accepts={boardAccepts}
+                    className={c('lane-placeholder')}
+                    index={boardData.children.length}
+                  />
+                </Sortable>
+              </div>
+            </ScrollContainer>
           </div>
         </SearchContext.Provider>
       </KanbanContext.Provider>

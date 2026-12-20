@@ -1,25 +1,20 @@
 import update from 'immutability-helper';
-import { App, TFile, getLinkpath, moment } from 'obsidian';
+import { App, TFile, moment } from 'obsidian';
 import { useEffect, useState } from 'preact/compat';
 
 import { KanbanView } from './KanbanView';
 import {
   KanbanSettings,
-  SettingRetrievers,
   globalOnlySettingKeys,
   retiredSettingKeys,
+  retiredSettingValues,
 } from './Settings';
 import { getDefaultDateFormat, getDefaultTimeFormat } from './components/helpers';
 import { Board, BoardTemplate, Item } from './components/types';
 import { ListFormat } from './parsers/List';
-import {
-  BaseFormat,
-  frontmatterKey,
-  getLinkedPageMetadata,
-  shouldRefreshBoard,
-} from './parsers/common';
+import { BaseFormat, frontmatterKey, shouldRefreshBoard } from './parsers/common';
 import { getTaskStatusDone } from './parsers/helpers/inlineMetadata';
-import { defaultDateTrigger, defaultMetadataPosition, defaultTimeTrigger } from './settingHelpers';
+import { defaultDateTrigger, defaultTimeTrigger } from './settingHelpers';
 
 // Enough to cover several quick edits made while earlier saves are still being written.
 const maxExpectedDiskContents = 25;
@@ -37,21 +32,7 @@ export class StateManager {
   app: App;
   state: Board;
   file: TFile;
-  linkedFilePaths: Set<string> = new Set();
   boardFileReadVersion = 0;
-
-  /**
-   * What the board read from each linked note when it was last parsed, by path: the
-   * note's values for the "metadata-keys" setting. Notes the board only embeds are
-   * left out, since the board reads nothing from them.
-   */
-  private linkedFileData: Map<string, string> = new Map();
-
-  /**
-   * Notes the board embeds but never links to, by path. Parsing reads nothing from
-   * them, and Obsidian redraws an embed by itself when its note changes.
-   */
-  private embeddedOnlyFilePaths: Set<string> = new Set();
 
   /**
    * Board markdown that can legitimately be read back from disk: the content last
@@ -71,7 +52,8 @@ export class StateManager {
     getGlobalSettings: () => KanbanSettings
   ) {
     this.app = app;
-    this.file = initialView.file;
+    // Boards are only opened for views that show a file.
+    this.file = initialView.file as TFile;
     this.onEmpty = onEmpty;
     this.getGlobalSettings = getGlobalSettings;
     this.parser = new ListFormat(this);
@@ -114,119 +96,15 @@ export class StateManager {
     }
   }
 
-  buildSettingRetrievers(): SettingRetrievers {
-    return {
-      getGlobalSettings: this.getGlobalSettings,
-      getGlobalSetting: this.getGlobalSetting,
-      getSetting: this.getSetting,
-    };
-  }
-
   async newBoard(view: KanbanView, md: string) {
     try {
       const board = this.getParsedBoard(md);
       view.prepareBoardView();
       this.confirmDiskContent(md);
       this.setState(board, false);
-      this.refreshLinkedFilePaths();
     } catch (e) {
       this.setError(e);
     }
-  }
-
-  private collectLinkedFiles() {
-    const files = new Map<string, TFile>();
-    const embedded = new Set<string>();
-    const linked = new Set<string>();
-    const metadataCache = this.app.metadataCache;
-    const fileCache = metadataCache.getFileCache(this.file);
-
-    const addLink = (linkpath: string, isEmbed: boolean) => {
-      const target = metadataCache.getFirstLinkpathDest(getLinkpath(linkpath), this.file.path);
-      if (!target) return;
-      files.set(target.path, target);
-      (isEmbed ? embedded : linked).add(target.path);
-    };
-
-    for (const link of fileCache?.links ?? []) addLink(link.link, false);
-    for (const embed of fileCache?.embeds ?? []) addLink(embed.link, true);
-
-    const addItemFile = (item: Item) => {
-      const { file, fileAccessor } = item.data.metadata;
-      if (file) files.set(file.path, file);
-      if (fileAccessor) addLink(fileAccessor.target, !!fileAccessor.isEmbed);
-    };
-
-    this.state?.children.forEach((lane) => lane.children.forEach(addItemFile));
-    this.state?.data.archive.forEach(addItemFile);
-
-    return { files, embedded, linked };
-  }
-
-  refreshLinkedFilePaths() {
-    const { files, embedded, linked } = this.collectLinkedFiles();
-    this.linkedFilePaths = new Set(files.keys());
-    this.linkedFileData = new Map();
-    this.embeddedOnlyFilePaths = new Set([...embedded].filter((path) => !linked.has(path)));
-
-    files.forEach((file, path) => {
-      if (!linked.has(path)) return;
-      const data = this.readLinkedFileData(file);
-      if (data !== null) this.linkedFileData.set(path, data);
-    });
-  }
-
-  private readLinkedFileData(file: TFile): string | null {
-    try {
-      // A metadata value can be a linked file, which refers back to the whole vault.
-      return JSON.stringify(getLinkedPageMetadata(this, file), (_key, value) =>
-        value instanceof TFile ? value.path : value
-      );
-    } catch {
-      // A value that can't be written out counts as changed.
-      return null;
-    }
-  }
-
-  /**
-   * Whether the board stays the same after `file`, a note it links, changed. Parsing
-   * reads only the note's "metadata-keys" values, so typing in the note's body
-   * changes nothing on the board.
-   */
-  isLinkedFileUnchanged(file: TFile) {
-    const before = this.linkedFileData.get(file.path);
-    return before !== undefined && before === this.readLinkedFileData(file);
-  }
-
-  /**
-   * Whether the board only embeds `file`. Re-reading the board for it would change
-   * nothing on screen: a card's text stays the same, so its Markdown isn't drawn
-   * again, and Obsidian updates the embed itself.
-   */
-  isOnlyEmbedded(file: TFile) {
-    return this.embeddedOnlyFilePaths.has(file.path);
-  }
-
-  isMetadataChangeRelevant(filePath: string, previousPath?: string) {
-    // Keep the previous resolution for renames and alias changes, then check current unresolved links.
-    if (
-      this.linkedFilePaths.has(filePath) ||
-      (previousPath && this.linkedFilePaths.has(previousPath))
-    ) {
-      return true;
-    }
-
-    const fileCache = this.app.metadataCache.getFileCache(this.file);
-    if (!fileCache) return true;
-
-    const links = [...(fileCache.links ?? []), ...(fileCache.embeds ?? [])];
-    return links.some((link) => {
-      const target = this.app.metadataCache.getFirstLinkpathDest(
-        getLinkpath(link.link),
-        this.file.path
-      );
-      return target?.path === filePath;
-    });
   }
 
   saveToDisk() {
@@ -394,14 +272,15 @@ export class StateManager {
     useEffect(() => {
       const receiver = () => setState(this.getSetting(key));
 
-      if (this.settingsNotifiers.has(key)) {
-        this.settingsNotifiers.get(key).push(receiver);
+      const notifiers = this.settingsNotifiers.get(key);
+      if (notifiers) {
+        notifiers.push(receiver);
       } else {
         this.settingsNotifiers.set(key, [receiver]);
       }
 
       return () => {
-        this.settingsNotifiers.get(key).remove(receiver);
+        this.settingsNotifiers.get(key)?.remove(receiver);
       };
     }, []);
 
@@ -409,47 +288,20 @@ export class StateManager {
   }
 
   compileSettings(suppliedSettings?: KanbanSettings) {
-    const metadataKeys = this.getSettingRaw('metadata-keys', suppliedSettings) || [];
-
     const dateFormat =
       this.getSettingRaw('date-format', suppliedSettings) || getDefaultDateFormat(this.app);
-    const dateDisplayFormat =
-      this.getSettingRaw('date-display-format', suppliedSettings) || dateFormat;
-
     const timeFormat =
       this.getSettingRaw('time-format', suppliedSettings) || getDefaultTimeFormat(this.app);
-
-    const archiveDateFormat =
-      this.getSettingRaw('archive-date-format', suppliedSettings) || `${dateFormat} ${timeFormat}`;
 
     this.compiledSettings = {
       [frontmatterKey]: this.getSettingRaw(frontmatterKey, suppliedSettings) || 'board',
       'date-format': dateFormat,
-      'date-display-format': dateDisplayFormat,
-      'date-time-display-format': dateDisplayFormat + ' ' + timeFormat,
+      'date-time-display-format': dateFormat + ' ' + timeFormat,
       'date-trigger': this.getSettingRaw('date-trigger', suppliedSettings) || defaultDateTrigger,
-      'inline-metadata-position':
-        this.getSettingRaw('inline-metadata-position', suppliedSettings) || defaultMetadataPosition,
       'time-format': timeFormat,
       'time-trigger': this.getSettingRaw('time-trigger', suppliedSettings) || defaultTimeTrigger,
-      'link-date-to-daily-note': this.getSettingRaw('link-date-to-daily-note', suppliedSettings),
-      'move-dates': this.getSettingRaw('move-dates', suppliedSettings),
-      'move-tags': this.getSettingRaw('move-tags', suppliedSettings),
-      'move-task-metadata': this.getSettingRaw('move-task-metadata', suppliedSettings),
-      'metadata-keys': metadataKeys,
-      'archive-date-separator': this.getSettingRaw('archive-date-separator') || '',
-      'archive-date-format': archiveDateFormat,
-      'show-add-list': this.getSettingRaw('show-add-list', suppliedSettings) ?? true,
-      'show-archive-all': this.getSettingRaw('show-archive-all', suppliedSettings) ?? true,
-      'show-view-as-markdown':
-        this.getSettingRaw('show-view-as-markdown', suppliedSettings) ?? true,
-      'show-board-settings': this.getSettingRaw('show-board-settings', suppliedSettings) ?? true,
-      'show-search': this.getSettingRaw('show-search', suppliedSettings) ?? true,
-      'show-set-view': this.getSettingRaw('show-set-view', suppliedSettings) ?? true,
       'tag-colors': this.getSettingRaw('tag-colors', suppliedSettings) ?? [],
-      'tag-sort': this.getSettingRaw('tag-sort', suppliedSettings) ?? [],
-      'date-colors': this.getSettingRaw('date-colors', suppliedSettings) ?? [],
-      'tag-action': this.getSettingRaw('tag-action', suppliedSettings) ?? 'obsidian',
+      ...retiredSettingValues(dateFormat, timeFormat),
     };
   }
 
@@ -557,83 +409,6 @@ export class StateManager {
     );
   }
 
-  /**
-   * Updates the board after linked notes changed. Pass the notes that changed: notes
-   * whose shown values are the same, and notes the board only embeds, are skipped, and
-   * for known linked notes only the cards that mention them are read again. Without
-   * them, as after a rename, the whole board is read again.
-   */
-  onFileMetadataChange(changedFiles?: TFile[]) {
-    if (!changedFiles) {
-      void this.reparseBoardFromMd();
-      return;
-    }
-
-    const changed = changedFiles.filter(
-      (file) => !this.isOnlyEmbedded(file) && !this.isLinkedFileUnchanged(file)
-    );
-    if (!changed.length) return;
-
-    // A note the board hasn't read before (for example one just created for a link
-    // that pointed nowhere) can change where links lead, so read the whole board.
-    if (this.hasError() || changed.some((file) => !this.linkedFileData.has(file.path))) {
-      void this.reparseBoardFromMd();
-      return;
-    }
-
-    this.refreshCardsMentioning(changed);
-  }
-
-  /**
-   * Reads again only the cards whose text mentions one of `files`, the way an edit
-   * reads a card. Parsing a card reads a linked note only for the values it shows,
-   * so every other card stays exactly as it is.
-   */
-  private refreshCardsMentioning(files: TFile[]) {
-    // Links name a note by its file name, maybe with a folder or an alias, and
-    // Markdown links may encode it (Deep%20note.md). Matching more cards than needed
-    // only costs time.
-    const names = new Set<string>();
-    for (const file of files) {
-      names.add(file.basename.toLowerCase());
-      names.add(encodeURI(file.basename).toLowerCase());
-    }
-    const mentionsAFile = (item: Item) => {
-      const text = item.data.titleRaw.toLowerCase();
-      for (const name of names) if (text.includes(name)) return true;
-      return false;
-    };
-    const refresh = (item: Item) =>
-      mentionsAFile(item) ? this.parser.updateItemContent(item, item.data.titleRaw) : item;
-
-    try {
-      const children = this.state.children.map((lane) => {
-        const items = lane.children.map(refresh);
-        return items.every((item, index) => item === lane.children[index])
-          ? lane
-          : { ...lane, children: items };
-      });
-      const archive = this.state.data.archive.map(refresh);
-      const unchanged =
-        children.every((lane, index) => lane === this.state.children[index]) &&
-        archive.every((item, index) => item === this.state.data.archive[index]);
-
-      if (!unchanged) {
-        this.setState({ ...this.state, children, data: { ...this.state.data, archive } }, false);
-      }
-    } catch (e) {
-      console.error(e);
-      void this.reparseBoardFromMd();
-      return;
-    }
-
-    for (const file of files) {
-      const data = this.readLinkedFileData(file);
-      if (data === null) this.linkedFileData.delete(file.path);
-      else this.linkedFileData.set(file.path, data);
-    }
-  }
-
   async onFileContentChange() {
     const readVersion = ++this.boardFileReadVersion;
 
@@ -645,7 +420,6 @@ export class StateManager {
       if (!view) return;
       if (view.data === data) {
         this.confirmDiskContent(data);
-        this.refreshLinkedFilePaths();
         return;
       }
 
@@ -659,19 +433,8 @@ export class StateManager {
       });
 
       this.setState(this.getParsedBoard(data), false);
-      this.refreshLinkedFilePaths();
     } catch (e) {
       if (readVersion !== this.boardFileReadVersion) return;
-      console.error(e);
-      this.setError(e);
-    }
-  }
-
-  async reparseBoardFromMd() {
-    try {
-      this.setState(this.getParsedBoard(this.getAView().data), false);
-      this.refreshLinkedFilePaths();
-    } catch (e) {
       console.error(e);
       this.setError(e);
     }
@@ -682,29 +445,13 @@ export class StateManager {
 
     const archived: Item[] = [];
     const shouldAppendArchiveDate = !!this.getSetting('archive-with-date');
-    const archiveDateSeparator = this.getSetting('archive-date-separator');
-    const archiveDateFormat = this.getSetting('archive-date-format');
-    const archiveDateAfterTitle = this.getSetting('append-archive-date');
-
-    const appendArchiveDate = (item: Item) => {
-      const newTitle = [moment().format(archiveDateFormat)];
-
-      if (archiveDateSeparator) newTitle.push(archiveDateSeparator);
-
-      newTitle.push(item.data.titleRaw);
-
-      if (archiveDateAfterTitle) newTitle.reverse();
-
-      const titleRaw = newTitle.join(' ');
-
-      return this.parser.updateItemContent(item, titleRaw);
-    };
 
     const lanes = board.children.map((lane) => {
       return update(lane, {
         children: {
           $set: lane.children.filter((item) => {
-            const isComplete = item.data.checked && item.data.checkChar === getTaskStatusDone();
+            const isComplete =
+              item.data.checked && item.data.checkChar === getTaskStatusDone(this.app);
             if (lane.data.shouldMarkItemsComplete || isComplete) {
               archived.push(item);
             }
@@ -724,7 +471,7 @@ export class StateManager {
           data: {
             archive: {
               $push: shouldAppendArchiveDate
-                ? archived.map((item) => appendArchiveDate(item))
+                ? archived.map((item) => this.withArchiveDate(item))
                 : archived,
             },
           },
@@ -733,6 +480,12 @@ export class StateManager {
     } catch (e) {
       this.setError(e);
     }
+  }
+
+  /** The card with the date and time it was archived in front of its text. */
+  withArchiveDate(item: Item) {
+    const date = moment().format(this.getSetting('archive-date-format'));
+    return this.parser.updateItemContent(item, `${date} ${item.data.titleRaw}`);
   }
 
   getNewItem(content: string, checkChar: string, forceEdit?: boolean) {
