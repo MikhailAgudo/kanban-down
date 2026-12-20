@@ -3,7 +3,12 @@ import { App, TFile, getLinkpath, moment } from 'obsidian';
 import { useEffect, useState } from 'preact/compat';
 
 import { KanbanView } from './KanbanView';
-import { KanbanSettings, SettingRetrievers } from './Settings';
+import {
+  KanbanSettings,
+  SettingRetrievers,
+  globalOnlySettingKeys,
+  retiredSettingKeys,
+} from './Settings';
 import { getDefaultDateFormat, getDefaultTimeFormat } from './components/helpers';
 import { Board, BoardTemplate, Item } from './components/types';
 import { ListFormat } from './parsers/List';
@@ -404,9 +409,7 @@ export class StateManager {
   }
 
   compileSettings(suppliedSettings?: KanbanSettings) {
-    const globalKeys = this.getGlobalSetting('metadata-keys') || [];
-    const localKeys = this.getSettingRaw('metadata-keys', suppliedSettings) || [];
-    const metadataKeys = Array.from(new Set([...globalKeys, ...localKeys]));
+    const metadataKeys = this.getSettingRaw('metadata-keys', suppliedSettings) || [];
 
     const dateFormat =
       this.getSettingRaw('date-format', suppliedSettings) || getDefaultDateFormat(this.app);
@@ -454,6 +457,14 @@ export class StateManager {
     key: K,
     suppliedLocalSettings?: KanbanSettings
   ): KanbanSettings[K] => {
+    if (retiredSettingKeys.has(key)) {
+      return this.compiledSettings?.[key] ?? null;
+    }
+
+    if (globalOnlySettingKeys.has(key)) {
+      return this.getGlobalSetting(key);
+    }
+
     if (suppliedLocalSettings?.[key] !== undefined) {
       return suppliedLocalSettings[key];
     }
@@ -469,6 +480,14 @@ export class StateManager {
     key: K,
     suppliedLocalSettings?: KanbanSettings
   ): KanbanSettings[K] => {
+    if (retiredSettingKeys.has(key)) {
+      return null;
+    }
+
+    if (globalOnlySettingKeys.has(key)) {
+      return this.getGlobalSetting(key);
+    }
+
     if (suppliedLocalSettings?.[key] !== undefined) {
       return suppliedLocalSettings[key];
     }

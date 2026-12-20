@@ -126,30 +126,7 @@ describe('lane totals', () => {
 });
 
 describe('cards', () => {
-  const todo = boardMarkdown(
-    { Todo: ['- [ ] Buy rope', '- [ ] Pack bag'] },
-    { settings: { 'kanban-plugin': 'board', 'show-checkboxes': true } as never }
-  );
-
-  it('checks a card off and saves it to the file', async () => {
-    const b = await renderBoard(todo);
-    const [rope] = b.findAll(`${cls('item')} input.task-list-item-checkbox`) as HTMLInputElement[];
-
-    await b.update(() => rope.click());
-
-    expect(b.card(0, 0).data.checked).toBe(true);
-    expect(b.writeToDisk()).toContain('- [x] Buy rope\n- [ ] Pack bag');
-  });
-
-  it('unchecks a checked card', async () => {
-    const b = await renderBoard(todo.replace('- [ ] Buy rope', '- [x] Buy rope'));
-    const [rope] = b.findAll(`${cls('item')} input.task-list-item-checkbox`) as HTMLInputElement[];
-    expect(rope.checked).toBe(true);
-
-    await b.update(() => rope.click());
-
-    expect(b.writeToDisk()).toContain('- [ ] Buy rope\n- [ ] Pack bag');
-  });
+  const todo = boardMarkdown({ Todo: ['- [ ] Buy rope', '- [ ] Pack bag'] });
 
   it('edits a card’s text: double-click, type, Enter saves it', async () => {
     const b = await renderBoard(todo);

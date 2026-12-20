@@ -378,24 +378,6 @@ describe('archiving', () => {
       expect(await archiveWithDate({})).toBe('2026-12-14 09:30 My card');
     });
 
-    it('puts the date and time after the title when asked to', async () => {
-      expect(await archiveWithDate({ 'append-archive-date': true })).toBe(
-        'My card 2026-12-14 09:30'
-      );
-    });
-
-    it('separates the date and the title with the chosen separator', async () => {
-      expect(await archiveWithDate({ 'archive-date-separator': '-' })).toBe(
-        '2026-12-14 09:30 - My card'
-      );
-    });
-
-    it('uses the chosen archive date format', async () => {
-      expect(await archiveWithDate({ 'archive-date-format': 'DD/MM/YYYY' })).toBe(
-        '14/12/2026 My card'
-      );
-    });
-
     it('dates the cards of an archived list too', async () => {
       const b = await openBoard(boardMarkdown({ Todo: ['- [ ] One', '- [ ] Two'] }), {
         globalSettings: { 'archive-with-date': true },

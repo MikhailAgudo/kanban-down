@@ -70,26 +70,6 @@ describe('changing board settings', () => {
     expect(b.card(0, 1).data.metadata.dateStr).toBeUndefined();
   });
 
-  it('hides tags from the card text when "Move tags to card footer" is turned on', async () => {
-    const b = await openBoard(boardWithSettings(['- [ ] Buy rope #gear']));
-    expect(b.card(0, 0).data.title).toContain('#gear');
-
-    changeBoardSettings(b, { 'move-tags': true });
-
-    expect(b.card(0, 0).data.title).not.toContain('#gear');
-    expect(b.card(0, 0).data.metadata.tags).toEqual(['#gear']);
-    // The file keeps the tag where the user wrote it.
-    expect(b.view.data).toContain('- [ ] Buy rope #gear\n');
-  });
-
-  it('shows dates in card text in the new date display format', async () => {
-    // "This format will be used when displaying dates in Kanban cards."
-    const b = await openBoard(boardWithSettings(['- [ ] Session @{2026-12-20}']));
-    changeBoardSettings(b, { 'date-display-format': 'DD MMM YYYY' });
-
-    expect(b.card(0, 0).data.title).toContain('20 Dec 2026');
-  });
-
   it('does not re-read cards for a setting that cannot change them', async () => {
     // Re-reading every card is slow on large boards.
     const b = await openBoard(boardWithSettings(['- [ ] A', '- [ ] B']));
@@ -129,5 +109,106 @@ describe('changing plugin-wide settings', () => {
     b.stateManager.forceRefresh();
 
     expect(b.card(0, 0).data.metadata.dateStr).toBe('2026-12-20');
+  });
+});
+
+describe('settings that were removed', () => {
+  // Older boards and plugin settings can still hold removed settings. They stay in
+  // the file as they are, but every board behaves as if they were never set.
+
+  it('ignores a removed setting saved in a board', async () => {
+    const b = await openBoard(
+      boardWithSettings(['- [ ] Buy rope #gear'], { 'move-tags': true, 'show-search': false })
+    );
+
+    expect(b.stateManager.getSetting('move-tags')).toBeNull();
+    expect(b.stateManager.getSetting('show-search')).toBe(true);
+    expect(b.card(0, 0).data.titleRaw).toBe('Buy rope #gear');
+  });
+
+  it('ignores a removed setting in the plugin settings', async () => {
+    const b = await openBoard(boardWithSettings([]), {
+      globalSettings: { 'max-archive-size': 2, 'tag-action': 'kanban', 'show-add-list': false },
+    });
+
+    expect(b.stateManager.getSetting('max-archive-size')).toBeNull();
+    expect(b.stateManager.getSetting('tag-action')).toBe('obsidian');
+    expect(b.stateManager.getSetting('show-add-list')).toBe(true);
+  });
+
+  it('shows dates in the board’s date format, not an old display format', async () => {
+    const b = await openBoard(
+      boardWithSettings(['- [ ] Session @{20/12/2026}'], {
+        'date-format': 'DD/MM/YYYY',
+        'date-display-format': 'MMM D',
+      })
+    );
+
+    expect(b.stateManager.getSetting('date-display-format')).toBe('DD/MM/YYYY');
+  });
+
+  it('does not show a linked note’s properties on its card', async () => {
+    const b = await openBoard(
+      boardWithSettings(['- [ ] [[Dragon hunt]]'], {
+        'metadata-keys': [
+          {
+            metadataKey: 'status',
+            label: 'Status',
+            shouldHideLabel: false,
+            containsMarkdown: false,
+          },
+        ],
+      }),
+      { notes: { 'Dragon hunt.md': { frontmatter: { status: 'open' } } } }
+    );
+
+    expect(b.stateManager.getSetting('metadata-keys')).toEqual([]);
+    expect(b.card(0, 0).data.metadata.fileMetadata?.status).toBeUndefined();
+  });
+
+  it('adds the archive date in front of the title with no separator', async () => {
+    const b = await openBoard(
+      boardWithSettings([], {
+        'append-archive-date': true,
+        'archive-date-separator': '|',
+        'archive-date-format': 'YYYY',
+      })
+    );
+
+    expect(b.stateManager.getSetting('append-archive-date')).toBeNull();
+    expect(b.stateManager.getSetting('archive-date-separator')).toBe('');
+    expect(b.stateManager.getSetting('archive-date-format')).toBe('YYYY-MM-DD HH:mm');
+  });
+
+  it('saves a removed setting back to the board file unchanged', async () => {
+    const b = await openBoard(boardWithSettings(['- [ ] A'], { 'hide-card-count': true }));
+    changeBoardSettings(b, { 'lane-width': 320 });
+
+    expect(b.view.data).toContain('"hide-card-count":true');
+  });
+});
+
+describe('settings only the plugin settings can change', () => {
+  it('uses the plugin-wide value, not one saved in a board', async () => {
+    const b = await openBoard(
+      boardWithSettings([], {
+        'new-card-insertion-method': 'prepend',
+        'new-line-trigger': 'enter',
+      }),
+      { globalSettings: { 'new-card-insertion-method': 'append' } }
+    );
+
+    expect(b.stateManager.getSetting('new-card-insertion-method')).toBe('append');
+    expect(b.stateManager.getSetting('new-line-trigger')).toBeNull();
+  });
+
+  it('still lets a board set its own quantity units and list width', async () => {
+    const b = await openBoard(
+      boardWithSettings([], { 'card-quantity-unit': 'gp, sp', 'lane-width': 320 }),
+      { globalSettings: { 'card-quantity-unit': 'lb', 'lane-width': 250 } }
+    );
+
+    expect(b.stateManager.getSetting('card-quantity-unit')).toBe('gp, sp');
+    expect(b.stateManager.getSetting('lane-width')).toBe(320);
   });
 });

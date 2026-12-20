@@ -61,87 +61,24 @@ describe('adding and changing a card’s date', () => {
     expect(text).toBe('Session !!{25/12/2026}');
   });
 
-  it('links the date to its daily note when "Link dates to daily notes" is on', async () => {
-    const { text } = await pickDate('- [ ] Session', dec25, { 'link-date-to-daily-note': true });
-    expect(text).toBe('Session @[[2026-12-25]]');
-  });
+  // The board still reads dates written as links to daily notes, for example ones
+  // written before "Link dates to daily notes" was removed.
 
-  it('writes a Markdown link when the vault uses Markdown links', async () => {
-    const b = await openBoard(boardMarkdown({ Todo: ['- [ ] Session'] }), {
-      globalSettings: { 'link-date-to-daily-note': true },
-    });
-    const getConfig = b.app.vault.getConfig;
-    b.app.vault.getConfig = (key: string) => (key === 'useMarkdownLinks' ? true : getConfig(key));
-    constructMenuDatePickerOnChange({
-      stateManager: b.stateManager,
-      boardModifiers: b.modifiers,
-      item: b.card(0, 0),
-      hasDate: false,
-      path: [0, 0],
-    })([dec25]);
-
-    expect(b.card(0, 0).data.titleRaw).toBe('Session @[2026-12-25](2026-12-25.md)');
-  });
-
-  // The board reads both date styles whatever the setting, so a card can have a
-  // date in the other style, for example one written before the setting changed.
-  it('replaces a plain date when "Link dates to daily notes" is on', async () => {
-    const { text } = await pickDate('- [ ] Session @{2026-12-20}', dec25, {
-      'link-date-to-daily-note': true,
-    });
-    expect(text).toBe('Session @[[2026-12-25]]');
-  });
-
-  it('replaces a linked date when "Link dates to daily notes" is off', async () => {
+  it('replaces a linked date with a plain one', async () => {
     const { text } = await pickDate('- [ ] Session @[[2026-12-20]]', dec25);
     expect(text).toBe('Session @{2026-12-25}');
   });
 
-  it.each([
-    [false, 'Call @[[Ana]] @{2026-12-25}'],
-    [true, 'Call @[[Ana]] @[[2026-12-25]]'],
-  ])(
-    'changes only the date, not another link after the date trigger (linking %s)',
-    async (link, expected) => {
-      const { text } = await pickDate('- [ ] Call @[[Ana]] @{2026-12-20}', dec25, {
-        'link-date-to-daily-note': link,
-      });
-      expect(text).toBe(expected);
-    }
-  );
-
-  it('changes a date it wrote as a Markdown link instead of adding a second one', async () => {
-    // The plugin writes dates this way when the vault uses Markdown links (see
-    // above), so it has to read them back as the card's date.
-    const b = await openBoard(boardMarkdown({ Todo: ['- [ ] Session'] }), {
-      globalSettings: { 'link-date-to-daily-note': true },
-    });
-    const getConfig = b.app.vault.getConfig;
-    b.app.vault.getConfig = (key: string) => (key === 'useMarkdownLinks' ? true : getConfig(key));
-    const pick = (date: Date) => {
-      const item = b.card(0, 0);
-      constructMenuDatePickerOnChange({
-        stateManager: b.stateManager,
-        boardModifiers: b.modifiers,
-        item,
-        hasDate: !!item.data.metadata.date,
-        path: [0, 0],
-      })([date]);
-    };
-
-    pick(new Date(2026, 11, 20));
-    expect(b.card(0, 0).data.metadata.date?.format('YYYY-MM-DD')).toBe('2026-12-20');
-    pick(dec25);
-    expect(b.card(0, 0).data.titleRaw).toBe('Session @[2026-12-25](2026-12-25.md)');
+  it('changes only the date, not another link after the date trigger', async () => {
+    const { text } = await pickDate('- [ ] Call @[[Ana]] @{2026-12-20}', dec25);
+    expect(text).toBe('Call @[[Ana]] @{2026-12-25}');
   });
 });
 
 describe('removing a card’s date', () => {
   /** Runs "Remove date" from the card menu. */
-  async function removeDate(cardLine: string, link = false) {
-    const b = await openBoard(boardMarkdown({ Todo: [cardLine] }), {
-      globalSettings: { 'link-date-to-daily-note': link },
-    });
+  async function removeDate(cardLine: string) {
+    const b = await openBoard(boardMarkdown({ Todo: [cardLine] }));
     const item = b.card(0, 0);
     expect(item.data.metadata.date).toBeDefined();
     b.modifiers.updateItem(
@@ -152,13 +89,11 @@ describe('removing a card’s date', () => {
   }
 
   it.each([
-    ['- [ ] Session @{2026-12-20} with Ana', false],
-    ['- [ ] Session @{2026-12-20} with Ana', true],
-    ['- [ ] Session @[[2026-12-20]] with Ana', false],
-    ['- [ ] Session @[[2026-12-20]] with Ana', true],
-    ['- [ ] Session @[2026-12-20](2026-12-20.md) with Ana', true],
-  ])('removes the date from "%s" (linking %s)', async (cardLine, link) => {
-    const card = await removeDate(cardLine, link);
+    '- [ ] Session @{2026-12-20} with Ana',
+    '- [ ] Session @[[2026-12-20]] with Ana',
+    '- [ ] Session @[2026-12-20](2026-12-20.md) with Ana',
+  ])('removes the date from "%s"', async (cardLine) => {
+    const card = await removeDate(cardLine);
     expect(card.data.titleRaw).toBe('Session with Ana');
     expect(card.data.metadata.date).toBeUndefined();
   });

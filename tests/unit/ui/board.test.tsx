@@ -1,7 +1,7 @@
 import { act } from 'preact/test-utils';
 import { describe, expect, it } from 'vitest';
 
-import { archiveTexts, boardMarkdown } from '../../support/kanban';
+import { boardMarkdown } from '../../support/kanban';
 import { RenderedBoard, cls, pressKey, renderBoard, typeInto } from '../../support/render';
 
 // The board scrolls sideways when the mouse wheel turns over it, so boards with
@@ -197,41 +197,5 @@ describe('searching the board', () => {
     expect(b.find(cls('filter-input'))).toBeNull();
     expect(visibleCards(b)).toHaveLength(4);
     expect(collapsedLists(b)).toEqual([false, false, false]);
-  });
-});
-
-describe('the archive limit ("Maximum number of archived cards")', () => {
-  const withArchive = (limit: number) =>
-    boardMarkdown(
-      { Todo: ['- [ ] Card'] },
-      {
-        settings: { 'kanban-plugin': 'board', 'max-archive-size': limit } as never,
-        archive: ['- [x] Oldest', '- [x] Older', '- [x] Newer', '- [x] Newest'],
-      }
-    );
-
-  it('removes the oldest archived cards once the limit is passed', async () => {
-    const b = await renderBoard(withArchive(2));
-    expect(archiveTexts(b.board)).toEqual(['Newer', 'Newest']);
-    expect(b.writeToDisk()).not.toContain('Older');
-  });
-
-  it('applies the limit as more cards are archived', async () => {
-    const b = await renderBoard(withArchive(2));
-    await b.update(() => b.modifiers.archiveItem([0, 0]));
-    expect(archiveTexts(b.board)).toEqual(['Newest', 'Card']);
-  });
-
-  it('keeps every archived card when the limit is -1', async () => {
-    const b = await renderBoard(withArchive(-1));
-    expect(archiveTexts(b.board)).toHaveLength(4);
-  });
-
-  // The setting text doesn't say what 0 does. The plugin's owner decided that 0
-  // keeps every archived card, so a stray 0 can't wipe the archive.
-  it('keeps every archived card when the limit is 0', async () => {
-    const b = await renderBoard(withArchive(0));
-    expect(archiveTexts(b.board)).toHaveLength(4);
-    expect(b.writeToDisk()).toContain('Oldest');
   });
 });

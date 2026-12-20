@@ -125,14 +125,6 @@ describe('dates and times', () => {
     expect(defaultTrigger.data.metadata.dateStr).toBeUndefined();
   });
 
-  it('hides the date from the card body when "Move dates to card footer" is on', async () => {
-    const item = await card('Session @{2026-12-20} with the group', {
-      globalSettings: { 'move-dates': true },
-    });
-    expect(item.data.title).toBe('Session with the group');
-    expect(item.data.titleRaw).toBe('Session @{2026-12-20} with the group');
-  });
-
   // The plugin writes dates this way when "Link dates to daily notes" is on and the
   // vault uses Markdown links (see tests/unit/components/cardDates.test.ts).
   describe('dates written as Markdown links', () => {
@@ -149,14 +141,6 @@ describe('dates and times', () => {
         globalSettings: { 'date-trigger': 'due:', 'date-format': 'DD.MM.YYYY' },
       });
       expect(item.data.metadata.date?.format('YYYY-MM-DD')).toBe('2026-12-20');
-    });
-
-    it('hides the date from the card body when "Move dates to card footer" is on', async () => {
-      const item = await card('Session @[2026-12-20](2026-12-20.md) with the group', {
-        globalSettings: { 'move-dates': true },
-      });
-      expect(item.data.title).toBe('Session with the group');
-      expect(item.data.titleRaw).toBe('Session @[2026-12-20](2026-12-20.md) with the group');
     });
 
     it('leaves other Markdown links alone', async () => {
@@ -179,12 +163,6 @@ describe('dates and times', () => {
       expect(room.data.metadata.dateStr).toBeUndefined();
       expect(glued.data.metadata.dateStr).toBeUndefined();
     });
-  });
-
-  it('hides tags from the card body when "Move tags to card footer" is on', async () => {
-    const item = await card('Buy #gear rope', { globalSettings: { 'move-tags': true } });
-    expect(item.data.title).toBe('Buy rope');
-    expect(item.data.titleRaw).toBe('Buy #gear rope');
   });
 });
 
