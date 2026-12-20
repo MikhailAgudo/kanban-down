@@ -1,6 +1,10 @@
 import { Item } from 'src/components/types';
 import { formatRational } from 'src/helpers/rational';
-import { sumLaneQuantities } from 'src/models/laneTotals';
+import {
+  parseQuantityUnits,
+  sumLaneQuantities,
+  sumLaneQuantitiesByUnit,
+} from 'src/models/laneTotals';
 import { describe, expect, it } from 'vitest';
 
 function card(titleRaw: string, checked = false): Item {
@@ -54,5 +58,55 @@ describe('sumLaneQuantities', () => {
 
     expect(sum).not.toBeNull();
     expect(sum!.numerator / sum!.denominator).toBeCloseTo(expected, 5);
+  });
+});
+
+describe('parseQuantityUnits', () => {
+  it('splits a comma-separated list, trimming and dropping blanks and repeats', () => {
+    expect(parseQuantityUnits(' st, gp ,sp,, cp, gp ')).toEqual(['st', 'gp', 'sp', 'cp']);
+  });
+
+  it('keeps a single unit, including one with a space in it', () => {
+    expect(parseQuantityUnits('lb')).toEqual(['lb']);
+    expect(parseQuantityUnits('fl oz')).toEqual(['fl oz']);
+  });
+
+  it('returns nothing for a blank or missing setting', () => {
+    expect(parseQuantityUnits('')).toEqual([]);
+    expect(parseQuantityUnits(' , ')).toEqual([]);
+    expect(parseQuantityUnits(undefined)).toEqual([]);
+  });
+});
+
+describe('sumLaneQuantitiesByUnit', () => {
+  const units = ['st', 'gp', 'sp', 'cp', 'ep'];
+  const totals = (items: Item[], u = units) =>
+    sumLaneQuantitiesByUnit(items, u).map(
+      ({ unit, total }) => `${formatRational(total, 'mixed')} ${unit}`
+    );
+
+  it('totals each unit separately, in the order the units are listed', () => {
+    expect(
+      totals([
+        card('5 sp from the guard'),
+        card('40 gp'),
+        card('3 sp'),
+        card('15 cp'),
+        card('2 gp'),
+      ])
+    ).toEqual(['42 gp', '8 sp', '15 cp']);
+  });
+
+  it('only shows the units this lane uses', () => {
+    expect(totals([card('1 1/2 st rope'), card('2 st tent'), card('Torch')])).toEqual(['3 1/2 st']);
+  });
+
+  it('returns nothing when no card uses a listed unit', () => {
+    expect(totals([card('Torch'), card('3 kg anvil')])).toEqual([]);
+    expect(totals([card('2 st rope')], [])).toEqual([]);
+  });
+
+  it('does not count a card toward a unit that only shares its first letters', () => {
+    expect(totals([card('2 st rope')], ['s'])).toEqual([]);
   });
 });

@@ -16,6 +16,8 @@ export interface LaneTitleProps {
   setEditState: Dispatch<StateUpdater<EditState>>;
   onChange: (str: string) => void;
   id: string;
+  /** Unit totals shown on a small line under the title. */
+  quantityTotal?: string | null;
 }
 
 export function LaneLimitCounter({
@@ -52,7 +54,14 @@ export function LaneLimitCounter({
   );
 }
 
-export function LaneTitle({ maxItems, editState, setEditState, title, onChange }: LaneTitleProps) {
+export function LaneTitle({
+  maxItems,
+  editState,
+  setEditState,
+  title,
+  onChange,
+  quantityTotal,
+}: LaneTitleProps) {
   const { stateManager } = useContext(KanbanContext);
   const titleRef = useRef<string | null>(null);
 
@@ -95,9 +104,12 @@ export function LaneTitle({ maxItems, editState, setEditState, title, onChange }
           value={laneTitleWithMaxItems(title, maxItems)}
         />
       ) : (
-        <div className={c('lane-title-text')}>
-          <MarkdownRenderer markdownString={title} />
-        </div>
+        <>
+          <div className={c('lane-title-text')}>
+            <MarkdownRenderer markdownString={title} />
+          </div>
+          {quantityTotal && <div className={c('lane-title-total')}>{quantityTotal}</div>}
+        </>
       )}
     </div>
   );

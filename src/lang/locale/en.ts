@@ -117,9 +117,9 @@ const en = {
   'Hide card counts in list titles': 'Hide card counts in list titles',
   'When toggled, card counts are hidden from the list title':
     'When toggled, card counts are hidden from the list title',
-  'Card quantity unit': 'Card quantity unit',
-  'Calculate a lane total from cards that begin with a quantity followed by this unit. Leave blank to disable lane totals.':
-    'Calculate a lane total from cards that begin with a quantity followed by this unit. Leave blank to disable lane totals.',
+  'Card quantity units': 'Card quantity units',
+  'Total cards that begin with a quantity followed by one of these units. Separate units with commas, for example: st, gp, sp, cp. Each lane only shows the units its cards use. Leave blank to disable lane totals.':
+    'Total cards that begin with a quantity followed by one of these units. Separate units with commas, for example: st, gp, sp, cp. Each lane only shows the units its cards use. Leave blank to disable lane totals.',
   'No unit configured': 'No unit configured',
   'Lane total fraction format': 'Lane total fraction format',
   'Choose how fractional lane totals are displayed.':

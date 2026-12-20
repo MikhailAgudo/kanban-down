@@ -81,6 +81,35 @@ describe('lane totals', () => {
     expect(laneTotals(b.root)).toEqual(['7/2 lb', null]);
   });
 
+  it('shows each list only the units its cards use', async () => {
+    const b = await renderBoard(
+      boardMarkdown(
+        {
+          Gear: ['- [ ] 2 st tent', '- [ ] 1/2 st rope', '- [ ] Torch'],
+          Purse: ['- [ ] 40 gp', '- [ ] 5 sp', '- [ ] 2 gp', '- [ ] 12 cp'],
+          Notes: ['- [ ] Buy rope'],
+        },
+        {
+          settings: {
+            'kanban-plugin': 'board',
+            'card-quantity-unit': 'st, gp, sp, cp, ep',
+          } as never,
+        }
+      )
+    );
+    expect(laneTotals(b.root)).toEqual(['2 1/2 st', '42 gp · 5 sp · 12 cp', null]);
+  });
+
+  it('shows the totals on their own line under the list title', async () => {
+    const b = await renderBoard(inventory());
+    const title = b.find(cls('lane-title'))!;
+    const children = Array.from(title.children).map((el) => el.className);
+    expect(children).toEqual([
+      expect.stringContaining('lane-title-text'),
+      expect.stringContaining('lane-title-total'),
+    ]);
+  });
+
   it('hides the total while the list title is edited, and shows it again after', async () => {
     const b = await renderBoard(inventory());
     const header = b.find(cls('lane-header-wrapper'))!;

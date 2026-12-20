@@ -147,11 +147,8 @@ export const LaneHeader = memo(function LaneHeader({
           onChange={onLaneTitleChange}
           setEditState={setEditState}
           title={lane.data.title}
+          quantityTotal={quantityTotal}
         />
-
-        {quantityTotal && !isEditing(editState) && (
-          <div className={c('lane-title-total')}>{quantityTotal}</div>
-        )}
 
         <LaneLimitCounter
           editState={editState}

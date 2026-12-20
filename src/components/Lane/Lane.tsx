@@ -13,7 +13,7 @@ import { SortPlaceholder } from 'src/dnd/components/SortPlaceholder';
 import { Sortable, StaticSortable } from 'src/dnd/components/Sortable';
 import { useDragHandle } from 'src/dnd/managers/DragManager';
 import { formatRational } from 'src/helpers/rational';
-import { sumLaneQuantities } from 'src/models/laneTotals';
+import { parseQuantityUnits, sumLaneQuantitiesByUnit } from 'src/models/laneTotals';
 import { frontmatterKey } from 'src/parsers/common';
 import { getTaskStatusDone } from 'src/parsers/helpers/inlineMetadata';
 
@@ -56,9 +56,14 @@ function DraggableLaneRaw({
   const quantityFractionFormat = stateManager.useSetting('card-quantity-fraction-format');
   // Lanes re-render during drags, so only sum the cards again when they change.
   const formattedQuantityTotal = useMemo(() => {
-    const quantityTotal = quantityUnit ? sumLaneQuantities(lane.children, quantityUnit) : null;
-    return quantityTotal
-      ? `${formatRational(quantityTotal, quantityFractionFormat || 'mixed')} ${quantityUnit.trim()}`
+    const totals = sumLaneQuantitiesByUnit(lane.children, parseQuantityUnits(quantityUnit));
+    return totals.length
+      ? totals
+          .map(
+            ({ unit, total }) =>
+              `${formatRational(total, quantityFractionFormat || 'mixed')} ${unit}`
+          )
+          .join(' · ')
       : null;
   }, [lane.children, quantityUnit, quantityFractionFormat]);
   const laneStyles = useMemo(

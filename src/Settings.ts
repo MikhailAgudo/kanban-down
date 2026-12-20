@@ -338,10 +338,10 @@ export class SettingsManager {
       });
 
     new Setting(contentEl)
-      .setName(t('Card quantity unit'))
+      .setName(t('Card quantity units'))
       .setDesc(
         t(
-          'Calculate a lane total from cards that begin with a quantity followed by this unit. Leave blank to disable lane totals.'
+          'Total cards that begin with a quantity followed by one of these units. Separate units with commas, for example: st, gp, sp, cp. Each lane only shows the units its cards use. Leave blank to disable lane totals.'
         )
       )
       .then((setting) => {
