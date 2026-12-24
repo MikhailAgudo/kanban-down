@@ -479,7 +479,7 @@ export default class KanbanPlugin extends Plugin {
                 item
                   .setTitle(t('View as board'))
                   .setSection('pane')
-                  .setIcon('lucide-trello')
+                  .setIcon('lucide-square-kanban')
                   .setChecked(boardView !== 'list')
                   .onClick(() => kanbanView.setView('board'))
               )

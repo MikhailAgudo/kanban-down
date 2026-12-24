@@ -26,6 +26,7 @@ import { c } from '../helpers';
 import { EditState, EditingState, Item, isEditing } from '../types';
 import { useItemMenu } from './ItemMenu';
 import { getItemClassModifiers } from './helpers';
+import { isWidgetDoubleClick, trackCardClick } from './inlineWidgets';
 import { useCardText } from './useCardText';
 
 /*
@@ -34,7 +35,8 @@ import { useCardText } from './useCardText';
  *
  * div.item-wrapper                     drag handle
  *   div.item  is-complete, has-tag-*   (getItemClassModifiers)
- *     div.item-content-wrapper         double-click edits, right-click opens the menu
+ *     div.item-content-wrapper         double-click edits (except on an inline
+ *                                      plugin's widget), right-click opens the menu
  *       div.item-title-wrapper
  *         div.item-prefix-button-wrapper > a.item-prefix-button
  *                                      "Archive card", in lists that mark cards complete
@@ -178,7 +180,10 @@ const VisibleItemInner = memo(function VisibleItemInner({
   );
 
   const onDoubleClick: JSX.MouseEventHandler<HTMLDivElement> = useCallback(
-    (e) => setEditState({ x: e.clientX, y: e.clientY }),
+    (e) => {
+      if (isWidgetDoubleClick(e)) return;
+      setEditState({ x: e.clientX, y: e.clientY });
+    },
     [setEditState]
   );
 
@@ -201,6 +206,7 @@ const VisibleItemInner = memo(function VisibleItemInner({
 
   return (
     <div
+      onClickCapture={trackCardClick}
       onDblClick={onDoubleClick}
       onContextMenu={onContextMenu}
       className={c('item-content-wrapper')}

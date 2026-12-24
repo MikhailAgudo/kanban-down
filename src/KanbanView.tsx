@@ -26,7 +26,8 @@ import { getLeafId, getMobileNavbarHeight } from './obsidianInternals';
 import { frontmatterKey } from './parsers/common';
 
 export const kanbanViewType = 'kanban';
-export const kanbanIcon = 'lucide-trello';
+// Obsidian draws nothing, without an error, for an icon name it doesn't have.
+export const kanbanIcon = 'lucide-square-kanban';
 
 export class KanbanView extends TextFileView implements HoverParent {
   plugin: KanbanPlugin;
@@ -363,7 +364,7 @@ export class KanbanView extends TextFileView implements HoverParent {
         .addItem((item) =>
           item
             .setTitle(t('View as board'))
-            .setIcon('lucide-trello')
+            .setIcon('lucide-square-kanban')
             .setChecked(view !== 'list')
             .onClick(() => this.setView('board'))
         )
