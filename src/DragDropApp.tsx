@@ -16,11 +16,6 @@ import { getBoardModifiers } from './helpers/boardModifiers';
 import { moveCards, moveCardsToBoard } from './helpers/moveCards';
 import KanbanPlugin from './main';
 import { frontmatterKey } from './parsers/common';
-import {
-  getTaskStatusDone,
-  getTaskStatusPreDone,
-  toggleTask,
-} from './parsers/helpers/inlineMetadata';
 
 export function createApp(win: Window, plugin: KanbanPlugin) {
   return <DragDropApp win={win} plugin={plugin} />;
@@ -44,39 +39,11 @@ export function DragDropApp({ win, plugin }: { win: Window; plugin: KanbanPlugin
         const data = dragEntity.getData();
         const stateManager = plugin.getStateManagerFromViewID(data.viewId, data.win);
         const dropPath = dropEntity.getPath();
-        const destinationParent = getEntityFromPath(stateManager.state, dropPath.slice(0, -1));
 
         try {
-          const items: Item[] = data.content.map((title: string) => {
-            let item = stateManager.getNewItem(title, ' ');
-            const isComplete = !!destinationParent?.data?.shouldMarkItemsComplete;
-
-            if (isComplete) {
-              item = update(item, {
-                data: { checkChar: { $set: getTaskStatusPreDone(stateManager.app) } },
-              });
-              const updates = toggleTask(stateManager.app, item, stateManager.file);
-              if (updates) {
-                const [itemStrings, checkChars, thisIndex] = updates;
-                const nextItem = itemStrings[thisIndex];
-                const checkChar = checkChars[thisIndex];
-                return stateManager.getNewItem(nextItem, checkChar);
-              }
-            }
-
-            return update(item, {
-              data: {
-                checked: {
-                  $set: !!destinationParent?.data?.shouldMarkItemsComplete,
-                },
-                checkChar: {
-                  $set: destinationParent?.data?.shouldMarkItemsComplete
-                    ? getTaskStatusDone(stateManager.app)
-                    : ' ',
-                },
-              },
-            });
-          });
+          const items: Item[] = data.content.map((title: string) =>
+            stateManager.getNewItem(title, ' ')
+          );
 
           return stateManager.setState((board) => insertEntity(board, dropPath, items));
         } catch (e) {
@@ -112,7 +79,7 @@ export function DragDropApp({ win, plugin }: { win: Window; plugin: KanbanPlugin
         if (isCard) {
           stateManager.setState((board) => {
             const paths = view.selection.getPathsToMove(board, dragEntityData.id, dragPath);
-            return moveCards(stateManager, board, paths, dropPath);
+            return moveCards(board, paths, dropPath);
           });
           if (view.selection.has(dragEntityData.id)) view.selection.clear();
           return;

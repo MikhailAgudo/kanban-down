@@ -15,7 +15,6 @@ import { visit } from 'unist-util-visit';
 import {
   archiveString,
   cardTemplateToComment,
-  completeString,
   readCardTemplate,
   settingsToCodeblock,
 } from '../common';
@@ -242,7 +241,6 @@ export function astToUnhydratedBoard(
       const headingBoundary = getNodeContentBoundary(child as Parent);
       const title = getStringFromBoundary(md, headingBoundary);
 
-      let shouldMarkItemsComplete = false;
       let cardTemplate = '';
       let unreadableCardTemplate = '';
 
@@ -256,15 +254,9 @@ export function astToUnhydratedBoard(
             return false;
           }
 
-          if (childStr === t('Complete')) {
-            shouldMarkItemsComplete = true;
-            return true;
-          }
-
           const template = readCardTemplate(md.slice(startOffset(child), endOffset(child)));
 
           if (template) {
-            if (template.hasCompleteMarker) shouldMarkItemsComplete = true;
             // If there are several, the first is the template.
             if (!cardTemplate && !unreadableCardTemplate) {
               ({ cardTemplate, unreadableCardTemplate } = template);
@@ -290,7 +282,6 @@ export function astToUnhydratedBoard(
         newLane(
           {
             ...parseLaneTitle(title),
-            shouldMarkItemsComplete,
             cardTemplate,
             unreadableCardTemplate,
           },
@@ -407,10 +398,6 @@ function laneToMd(
     lines.push(cardTemplateToComment(lane.data.cardTemplate), '');
   } else if (lane.data.unreadableCardTemplate) {
     lines.push(...lane.data.unreadableCardTemplate.split('\n'), '');
-  }
-
-  if (lane.data.shouldMarkItemsComplete) {
-    lines.push(completeString);
   }
 
   let itemLineOffset = sourceLineOffset + lines.length;

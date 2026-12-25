@@ -26,7 +26,6 @@ const lang: Partial<Lang> = {
     'Bist du dir sicher, dass du alle fertiggestellten Karten des Boards archivieren möchtest?',
 
   // parser.ts
-  Complete: 'Fertiggestellt',
   Archive: 'Archiv',
   'Invalid Kanban file: problems parsing frontmatter':
     'Fehlerhafte Kanban Datei: Probleme beim Parsen des Frontmatters',
@@ -141,7 +140,6 @@ const lang: Partial<Lang> = {
 
   // components/Lane/LaneForm.tsx
   'Enter list title...': 'Listen Titel eingeben..',
-  'Mark cards in this list as complete': 'Markiere Karten in dieser Liste als fertiggestellt',
   'Add list': 'Liste hinzufügen',
   'Add a list': 'Füge eine Liste hinzu',
 

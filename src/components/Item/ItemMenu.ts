@@ -87,7 +87,7 @@ function showSelectionMenu(
     lanes.size === 1 ? paths[0][0] : null,
     (laneIndex) => {
       stateManager.setState((board) =>
-        moveCards(stateManager, board, view.selection.getPaths(board), [laneIndex, 0])
+        moveCards(board, view.selection.getPaths(board), [laneIndex, 0])
       );
       view.selection.clear();
     }
@@ -346,7 +346,7 @@ export function useItemMenu({
       menu.addSeparator();
 
       addMoveToList(menu, t('Move to list'), stateManager, path[0], (laneIndex) => {
-        stateManager.setState((board) => moveCards(stateManager, board, [path], [laneIndex, 0]));
+        stateManager.setState((board) => moveCards(board, [path], [laneIndex, 0]));
       });
 
       menu.showAtPosition(coordinates);

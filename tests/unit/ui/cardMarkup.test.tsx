@@ -14,7 +14,7 @@ vi.mock('src/components/Editor/MarkdownEditor', async (original) => ({
 
 const md = boardMarkdown({
   Todo: ['- [ ] Buy rope #gear', '- [ ] Two\n  lines'],
-  'Done\n\n**Complete**': ['- [x] Sword'],
+  Done: ['- [x] Sword'],
 });
 
 const cards = (b: RenderedBoard) => b.findAll(cls('item'));
@@ -73,15 +73,6 @@ describe('card markup', () => {
     expect(sword.classList.contains('is-complete')).toBe(true);
   });
 
-  it('offers to archive a completed card in a list that marks cards complete', async () => {
-    const b = await renderBoard(md);
-    const sword = cards(b)[2];
-
-    expect(sword.querySelector(cls('item-prefix-button'))?.getAttribute('aria-label')).toBe(
-      'Archive card'
-    );
-  });
-
   it('nests a card’s parts in the order themes and snippets select them by', async () => {
     const b = await renderBoard(md);
     const sword = cards(b)[2];
@@ -110,16 +101,7 @@ describe('card markup', () => {
       Array.from(titleWrapper.children).map((el) =>
         Array.from(el.classList).filter((name) => name.startsWith('kanban-plugin__'))
       )
-    ).toEqual([
-      ['kanban-plugin__item-prefix-button-wrapper'],
-      ['kanban-plugin__item-title'],
-      ['kanban-plugin__item-postfix-button-wrapper'],
-    ]);
-    expect(
-      titleWrapper.querySelector(
-        `${cls('item-prefix-button-wrapper')} > a${cls('item-prefix-button')}`
-      )
-    ).not.toBeNull();
+    ).toEqual([['kanban-plugin__item-title'], ['kanban-plugin__item-postfix-button-wrapper']]);
     expect(
       titleWrapper.querySelector(
         `${cls('item-postfix-button-wrapper')} > a${cls('item-postfix-button')}`

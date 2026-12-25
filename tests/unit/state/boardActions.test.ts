@@ -1,8 +1,5 @@
 import update from 'immutability-helper';
-import { maybeCompleteForMove } from 'src/components/helpers';
-import { Board, Item, Lane, LaneTemplate } from 'src/components/types';
-import { Path } from 'src/dnd/types';
-import { moveEntity } from 'src/dnd/util/data';
+import { Lane, LaneTemplate } from 'src/components/types';
 import { parseLaneTitle } from 'src/parsers/helpers/parser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,13 +13,12 @@ import { archiveTexts, boardMarkdown, cardTexts, openBoard } from '../../support
 const saved = (b: Awaited<ReturnType<typeof openBoard>>) => b.view.data;
 
 /** A lane as the "Add a list" form creates it. */
-const newLane = (title: string, shouldMarkItemsComplete = false): Lane => ({
+const newLane = (title: string): Lane => ({
   ...LaneTemplate,
   id: `lane-${title}`,
   children: [],
   data: {
     ...parseLaneTitle(title),
-    shouldMarkItemsComplete,
     cardTemplate: '',
     unreadableCardTemplate: '',
   },
@@ -167,44 +163,6 @@ describe('moving cards', () => {
   });
 });
 
-describe('dragging a card', () => {
-  /** Drops a card the way the board does for a drag within one board. */
-  function drag(b: Awaited<ReturnType<typeof openBoard>>, from: Path, to: Path) {
-    const sm = b.stateManager;
-    const complete = (board: Board, item: Item) =>
-      maybeCompleteForMove(sm, board, from, sm, board, to, item);
-    sm.setState((board) =>
-      moveEntity(
-        board,
-        from,
-        to,
-        (entity) => complete(board, entity as Item).next,
-        (entity) => complete(board, entity as Item).replacement
-      )
-    );
-  }
-
-  const md = boardMarkdown({
-    Todo: ['- [ ] Task', '- [ ] Other task'],
-    Done: ['**Complete**', '- [x] Finished'],
-  });
-
-  it('checks a card dropped into a list marked complete', async () => {
-    const b = await openBoard(md);
-    drag(b, [0, 0], [1, 1]);
-
-    expect(cardTexts(b.board)).toEqual([['Other task'], ['Finished', 'Task']]);
-    expect(saved(b)).toContain('**Complete**\n- [x] Finished\n- [x] Task\n');
-  });
-
-  it('leaves the checkbox alone when a card moves within an ordinary list', async () => {
-    const b = await openBoard(md);
-    drag(b, [0, 0], [0, 2]);
-
-    expect(saved(b)).toContain('## Todo\n\n- [ ] Other task\n- [ ] Task\n');
-  });
-});
-
 describe('duplicating', () => {
   it('puts a copy of a card next to it, with its own ID', async () => {
     const b = await openBoard(boardMarkdown({ Todo: ['- [ ] A', '- [ ] B'] }));
@@ -284,16 +242,6 @@ describe('lists', () => {
     expect(saved(b)).toContain('## Doing (3)\n\n- [ ] b\n');
   });
 
-  it('marks a list as complete with a "**Complete**" line under its heading', async () => {
-    const b = await openBoard(md);
-    b.modifiers.updateLane(
-      [2],
-      update(b.lane(2), { data: { $toggle: ['shouldMarkItemsComplete'] } })
-    );
-
-    expect(saved(b)).toContain('## Three\n\n**Complete**\n- [ ] c\n');
-  });
-
   it('deletes a list with its cards and keeps the other lists collapsed or expanded', async () => {
     const b = await openBoard(md);
     b.modifiers.deleteEntity([0]);
@@ -316,7 +264,7 @@ describe('archiving', () => {
   const md = boardMarkdown(
     {
       Todo: ['- [ ] Open task', '- [x] Finished task'],
-      Done: ['**Complete**', '- [x] Done one', '- [ ] Done two'],
+      Done: ['- [x] Done one', '- [ ] Done two'],
     },
     { archive: ['- [x] Archived earlier'] }
   );
@@ -355,17 +303,12 @@ describe('archiving', () => {
     expect(archiveTexts(b.board)).toEqual(['Archived earlier', 'Open task', 'Finished task']);
   });
 
-  it('archives checked cards and every card in a list marked complete', async () => {
+  it('"Archive completed cards" archives the checked cards of every list', async () => {
     const b = await openBoard(md);
     await b.stateManager.archiveCompletedCards();
 
-    expect(cardTexts(b.board)).toEqual([['Open task'], []]);
-    expect(archiveTexts(b.board)).toEqual([
-      'Archived earlier',
-      'Finished task',
-      'Done one',
-      'Done two',
-    ]);
+    expect(cardTexts(b.board)).toEqual([['Open task'], ['Done two']]);
+    expect(archiveTexts(b.board)).toEqual(['Archived earlier', 'Finished task', 'Done one']);
   });
 
   describe('with "Add date and time to archived cards"', () => {
@@ -398,7 +341,7 @@ describe('archiving', () => {
       const b = await openBoard(
         boardMarkdown({
           Todo: ['- [x] Checked', '- [ ] Open'],
-          Done: ['**Complete**', '- [ ] Done'],
+          Done: ['- [x] Done'],
         }),
         { globalSettings: { 'archive-with-date': true } }
       );

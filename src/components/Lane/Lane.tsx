@@ -15,7 +15,6 @@ import { useDragHandle } from 'src/dnd/managers/DragManager';
 import { formatRational } from 'src/helpers/rational';
 import { parseQuantityUnits, sumLaneQuantitiesByUnit } from 'src/models/laneTotals';
 import { frontmatterKey } from 'src/parsers/common';
-import { getTaskStatusDone } from 'src/parsers/helpers/inlineMetadata';
 
 import { Items } from '../Item/Item';
 import { ItemForm } from '../Item/ItemForm';
@@ -81,7 +80,6 @@ function DraggableLaneRaw({
 
   const bindHandle = useDragHandle(measureRef, dragHandleRef);
 
-  const shouldMarkItemsComplete = !!lane.data.shouldMarkItemsComplete;
   const isCompactPrepend = insertionMethod === 'prepend-compact';
   const shouldPrepend = isCompactPrepend || insertionMethod === 'prepend';
 
@@ -100,19 +98,7 @@ function DraggableLaneRaw({
     (items: Item[]) => {
       boardModifiers[shouldPrepend ? 'prependItems' : 'appendItems'](
         [...path, lane.children.length - 1],
-        items.map((item) =>
-          update(item, {
-            data: {
-              checked: {
-                // Mark the item complete if we're moving into a completed lane
-                $set: shouldMarkItemsComplete,
-              },
-              checkChar: {
-                $set: shouldMarkItemsComplete ? getTaskStatusDone(stateManager.app) : ' ',
-              },
-            },
-          })
-        )
+        items
       );
 
       // TODO: can we find a less brute force way to do this?
@@ -236,11 +222,7 @@ function DraggableLaneRaw({
                   triggerTypes={laneAccepts}
                 >
                   <SortableComponent onSortChange={setIsSorting} axis="vertical">
-                    <Items
-                      items={lane.children}
-                      isStatic={isStatic}
-                      shouldMarkItemsComplete={shouldMarkItemsComplete}
-                    />
+                    <Items items={lane.children} isStatic={isStatic} />
                     <SortPlaceholder
                       accepts={laneAccepts}
                       index={lane.children.length}

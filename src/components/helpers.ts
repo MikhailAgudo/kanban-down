@@ -1,21 +1,13 @@
-import update from 'immutability-helper';
 import { App, MarkdownView, TFile } from 'obsidian';
 import { Dispatch, RefObject, useEffect } from 'preact/compat';
 import { StateUpdater, useMemo } from 'preact/hooks';
 import { StateManager } from 'src/StateManager';
-import { Path } from 'src/dnd/types';
-import { getEntityFromPath } from 'src/dnd/util/data';
 import {
   getCommunityPlugin,
   getCorePluginOptions,
   insertCoreTemplate,
   isCorePluginEnabled,
 } from 'src/obsidianInternals';
-import {
-  getTaskStatusDone,
-  getTaskStatusPreDone,
-  toggleTask,
-} from 'src/parsers/helpers/inlineMetadata';
 
 import { SearchContextProps } from './context';
 import { Board, Item, Lane, LaneData, LaneTemplate, TagColor } from './types';
@@ -48,72 +40,10 @@ export function newLane(data: Partial<LaneData>, cards: Item[] = []): Lane {
     children: cards,
     data: {
       title: '',
-      shouldMarkItemsComplete: false,
       cardTemplate: '',
       unreadableCardTemplate: '',
       ...data,
     },
-  };
-}
-
-export function maybeCompleteForMove(
-  sourceStateManager: StateManager,
-  sourceBoard: Board,
-  sourcePath: Path,
-  destinationStateManager: StateManager,
-  destinationBoard: Board,
-  destinationPath: Path,
-  item: Item
-): { next: Item; replacement?: Item } {
-  const sourceParent = getEntityFromPath(sourceBoard, sourcePath.slice(0, -1));
-  const destinationParent = getEntityFromPath(destinationBoard, destinationPath.slice(0, -1));
-
-  const oldShouldComplete = sourceParent?.data?.shouldMarkItemsComplete;
-  const newShouldComplete = destinationParent?.data?.shouldMarkItemsComplete;
-
-  // If neither the old or new lane set it complete, leave it alone
-  if (!oldShouldComplete && !newShouldComplete) return { next: item };
-
-  const { app } = destinationStateManager;
-  const isComplete = item.data.checked && item.data.checkChar === getTaskStatusDone(app);
-
-  // If it already matches the new lane, leave it alone
-  if (newShouldComplete === isComplete) return { next: item };
-
-  if (newShouldComplete) {
-    item = update(item, { data: { checkChar: { $set: getTaskStatusPreDone(app) } } });
-  }
-
-  const updates = toggleTask(app, item, destinationStateManager.file);
-
-  if (updates) {
-    const [itemStrings, checkChars, thisIndex] = updates;
-    let next: Item;
-    let replacement: Item;
-
-    itemStrings.forEach((str, i) => {
-      if (i === thisIndex) {
-        next = destinationStateManager.getNewItem(str, checkChars[i]);
-      } else {
-        replacement = destinationStateManager.getNewItem(str, checkChars[i]);
-      }
-    });
-
-    return { next, replacement };
-  }
-
-  // It's different, update it
-  return {
-    next: update(item, {
-      data: {
-        checked: {
-          $set: newShouldComplete,
-        },
-        checkChar: {
-          $set: newShouldComplete ? getTaskStatusDone(app) : ' ',
-        },
-      },
-    }),
   };
 }
 

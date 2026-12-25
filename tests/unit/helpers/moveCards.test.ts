@@ -11,7 +11,7 @@ const inventories = boardMarkdown({
 });
 
 const move = (b: OpenBoard, paths: number[][], dropPath: number[]) =>
-  b.stateManager.setState((board) => moveCards(b.stateManager, board, paths, dropPath));
+  b.stateManager.setState((board) => moveCards(board, paths, dropPath));
 
 describe('moving several cards', () => {
   it('puts cards from different lists together where they are dropped', async () => {
@@ -85,21 +85,20 @@ describe('moving several cards', () => {
     expect(cardTexts(b.board)[0]).toEqual(['Torch', 'Rations', 'Map', 'Rope', 'Tent']);
   });
 
-  it('completes every card moved to a list that marks cards complete', async () => {
+  it('leaves the checkbox of every card as it was', async () => {
     const b = await openBoard(
-      boardMarkdown({ Todo: ['- [ ] A', '- [ ] B', '- [ ] C'], Done: ['**Complete**', '- [x] D'] })
+      boardMarkdown({ Todo: ['- [ ] A', '- [x] B', '- [/] C'], Done: ['- [x] D'] })
     );
     move(
       b,
       [
         [0, 0],
+        [0, 1],
         [0, 2],
       ],
       [1, 0]
     );
-    expect(cardTexts(b.board)).toEqual([['B'], ['A', 'C', 'D']]);
-    expect(b.lane(1).children.map((item) => item.data.checked)).toEqual([true, true, true]);
-    expect(b.card(0, 0).data.checked).toBe(false);
+    expect(b.writeToDisk()).toContain('## Done\n\n- [ ] A\n- [x] B\n- [/] C\n- [x] D\n');
   });
 
   it('forgets how the list was sorted, since the new cards are not in that order', async () => {

@@ -112,11 +112,10 @@ export function buildUpdateParentMutation(path: Path, mutation: Spec<Nestable>) 
   return pathedMutation;
 }
 
-export function buildRemoveMutation(path: Path, replacement?: Nestable) {
-  const val: Spec<any, any> = replacement ? [path.last(), 1, replacement] : [path.last(), 1];
+export function buildRemoveMutation(path: Path) {
   return buildUpdateParentMutation(path, {
     children: {
-      $splice: [val],
+      $splice: [[path[path.length - 1], 1]],
     },
   });
 }
@@ -149,29 +148,15 @@ export function buildPrependMutation(destination: Path, entities: Nestable[]) {
   });
 }
 
-export function moveEntity(
-  root: Nestable,
-  source: Path,
-  destination: Path,
-  transform?: (entity: Nestable) => Nestable | Nestable[],
-  replace?: (entity: Nestable) => Nestable
-) {
-  const entity = transform
-    ? transform(getEntityFromPath(root, source))
-    : getEntityFromPath(root, source);
-  const siblingDirection = getSiblingDirection(source, destination);
-  const replacement = replace?.(getEntityFromPath(root, source));
+export function moveEntity(root: Nestable, source: Path, destination: Path) {
+  const entity = getEntityFromPath(root, source);
 
-  // Removing the source shifts later siblings up by one, unless a replacement
-  // takes its place and the list keeps its length.
-  const destinationModifier = siblingDirection === SiblingDirection.After && !replacement ? -1 : 0;
+  // Removing the source shifts later siblings up by one.
+  const destinationModifier =
+    getSiblingDirection(source, destination) === SiblingDirection.After ? -1 : 0;
 
-  const removeMutation = buildRemoveMutation(source, replacement);
-  const insertMutation = buildInsertMutation(
-    destination,
-    Array.isArray(entity) ? entity : [entity],
-    destinationModifier
-  );
+  const removeMutation = buildRemoveMutation(source);
+  const insertMutation = buildInsertMutation(destination, [entity], destinationModifier);
 
   const mutation = mergeMutationValues(
     removeMutation as unknown as Record<string, unknown>,
@@ -183,8 +168,8 @@ export function moveEntity(
   return newBoard;
 }
 
-export function removeEntity(root: Nestable, target: Path, replacement?: Nestable) {
-  return update(root, buildRemoveMutation(target, replacement));
+export function removeEntity(root: Nestable, target: Path) {
+  return update(root, buildRemoveMutation(target));
 }
 
 export function insertEntity(root: Nestable, destination: Path, entities: Nestable[]) {

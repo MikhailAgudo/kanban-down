@@ -40,8 +40,6 @@ import { useCardText } from './useCardText';
  *     div.item-content-wrapper         double-click edits (except on an inline
  *                                      plugin's widget), right-click opens the menu
  *       div.item-title-wrapper
- *         div.item-prefix-button-wrapper > a.item-prefix-button
- *                                      "Archive card", in lists that mark cards complete
  *         div.item-title
  *           div.markdown-preview-wrapper.item-markdown
  *             div.markdown-preview-view.markdown-rendered.kanban-plugin__markdown-preview-view
@@ -63,13 +61,11 @@ export interface DraggableItemProps {
   item: Item;
   itemIndex: number;
   isStatic?: boolean;
-  shouldMarkItemsComplete?: boolean;
 }
 
 export interface ItemInnerProps {
   item: Item;
   isStatic?: boolean;
-  shouldMarkItemsComplete?: boolean;
   isMatch?: boolean;
   searchQuery?: string;
 }
@@ -129,7 +125,6 @@ function CardPlaceholder({ lastHeight }: { lastHeight: number }) {
 
 const VisibleItemInner = memo(function VisibleItemInner({
   item,
-  shouldMarkItemsComplete,
   isMatch,
   searchQuery,
   isStatic,
@@ -221,17 +216,6 @@ const VisibleItemInner = memo(function VisibleItemInner({
       {...ignoreAttr}
     >
       <div className={c('item-title-wrapper')} {...ignoreAttr}>
-        {shouldMarkItemsComplete && (
-          <div className={c('item-prefix-button-wrapper')}>
-            <a
-              onClick={() => boardModifiers.archiveItem(path)}
-              className={`${c('item-prefix-button')} clickable-icon`}
-              aria-label="Archive card"
-            >
-              <Icon name="sheets-in-box" />
-            </a>
-          </div>
-        )}
         {!isStatic && isEditing(editState) ? (
           <div className={c('item-input-wrapper')}>
             <MarkdownEditor
@@ -347,10 +331,9 @@ export const DraggableItem = memo(function DraggableItem(props: DraggableItemPro
 interface ItemsProps {
   isStatic?: boolean;
   items: Item[];
-  shouldMarkItemsComplete: boolean;
 }
 
-export const Items = memo(function Items({ isStatic, items, shouldMarkItemsComplete }: ItemsProps) {
+export const Items = memo(function Items({ isStatic, items }: ItemsProps) {
   const search = useContext(SearchContext);
   const { view } = useContext(KanbanContext);
   const boardView = view.useViewState(frontmatterKey);
@@ -359,13 +342,7 @@ export const Items = memo(function Items({ isStatic, items, shouldMarkItemsCompl
     <>
       {items.map((item, i) => {
         return search?.query && !search.items.has(item) ? null : (
-          <DraggableItem
-            key={boardView + item.id}
-            item={item}
-            itemIndex={i}
-            shouldMarkItemsComplete={shouldMarkItemsComplete}
-            isStatic={isStatic}
-          />
+          <DraggableItem key={boardView + item.id} item={item} itemIndex={i} isStatic={isStatic} />
         );
       })}
     </>

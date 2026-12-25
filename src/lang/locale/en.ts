@@ -29,7 +29,6 @@ const en = {
     'Are you sure you want to archive all completed cards on this board?',
 
   // parser.ts
-  Complete: 'Complete',
   Archive: 'Archive',
   'Invalid Kanban file: problems parsing frontmatter':
     'Invalid Kanban file: problems parsing frontmatter',
@@ -256,7 +255,6 @@ const en = {
 
   // components/Lane/LaneForm.tsx
   'Enter list title...': 'Enter list title...',
-  'Mark cards in this list as complete': 'Mark cards in this list as complete',
   'Add list': 'Add list',
   'Add a list': 'Add a list',
 

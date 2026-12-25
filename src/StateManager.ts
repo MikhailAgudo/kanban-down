@@ -459,11 +459,9 @@ export class StateManager {
           $set: lane.children.filter((item) => {
             const isComplete =
               item.data.checked && item.data.checkChar === getTaskStatusDone(this.app);
-            if (lane.data.shouldMarkItemsComplete || isComplete) {
-              archived.push(item);
-            }
+            if (isComplete) archived.push(item);
 
-            return !isComplete && !lane.data.shouldMarkItemsComplete;
+            return !isComplete;
           }),
         },
       });

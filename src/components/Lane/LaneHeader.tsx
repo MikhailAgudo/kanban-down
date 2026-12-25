@@ -14,7 +14,6 @@ import { c } from '../helpers';
 import { EditState, EditingState, Lane, isEditing } from '../types';
 import { cardTemplateLabel } from './CardTemplateEditor';
 import { ConfirmAction, useSettingsMenu } from './LaneMenu';
-import { LaneSettings } from './LaneSettings';
 import { LaneLimitCounter, LaneTitle } from './LaneTitle';
 
 interface LaneHeaderProps {
@@ -192,8 +191,6 @@ export const LaneHeader = memo(function LaneHeader({
           settingsMenu={settingsMenu}
         />
       </div>
-
-      <LaneSettings editState={editState} lane={lane} lanePath={lanePath} />
 
       {confirmAction && (
         <ConfirmAction

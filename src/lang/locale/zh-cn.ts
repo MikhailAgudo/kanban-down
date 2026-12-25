@@ -25,7 +25,6 @@ const lang: Partial<Lang> = {
     '你确定要将这个板块上所有已完成的卡片归档吗？',
 
   // parser.ts
-  Complete: '完成',
   Archive: '归档',
   'Invalid Kanban file: problems parsing frontmatter':
     '无效的看板文件：解析 frontmatter 时出现问题',
@@ -159,7 +158,6 @@ const lang: Partial<Lang> = {
 
   // components/Lane/LaneForm.tsx
   'Enter list title...': '输入新的列标题……',
-  'Mark cards in this list as complete': '将该列设置为完成列',
   'Add list': '添加',
   'Add a list': '添加列',
 

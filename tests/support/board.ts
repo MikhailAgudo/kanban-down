@@ -83,7 +83,6 @@ export interface BoardSummary {
   lanes: Array<{
     title: string;
     maxItems: number;
-    markComplete: boolean;
     cardTemplate?: string;
     cards: CardSummary[];
   }>;
@@ -103,7 +102,6 @@ export function summarize(board: Board): BoardSummary {
     lanes: board.children.map((lane: Lane) => ({
       title: lane.data.title,
       maxItems: lane.data.maxItems ?? 0,
-      markComplete: !!lane.data.shouldMarkItemsComplete,
       ...(lane.data.cardTemplate ? { cardTemplate: lane.data.cardTemplate } : {}),
       cards: lane.children.map(summarizeCard),
     })),

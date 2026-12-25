@@ -2,7 +2,6 @@ import { KanbanSettings } from 'src/Settings';
 import { StateManager } from 'src/StateManager';
 import { Board, Item } from 'src/components/types';
 import { anyToString } from 'src/helpers/valueToString';
-import { t } from 'src/lang/helpers';
 
 export const frontmatterKey = 'kanban-plugin';
 
@@ -22,7 +21,6 @@ export interface BaseFormat {
   reparseBoard(): Board;
 }
 
-export const completeString = `**${t('Complete')}**`;
 export const archiveString = '***';
 export const basicFrontmatter = ['---', '', `${frontmatterKey}: board`, '', '---', '', ''].join(
   '\n'
@@ -54,34 +52,29 @@ export function cardTemplateToComment(template: string) {
 export interface CardTemplateParagraph {
   cardTemplate: string;
   unreadableCardTemplate: string;
-  /** Whether the "Complete" marker is in the same paragraph, as after a hand edit. */
-  hasCompleteMarker: boolean;
 }
 
 /** Reads a paragraph holding a card template comment. Null if it holds none. */
 export function readCardTemplate(paragraph: string): CardTemplateParagraph | null {
   if (!paragraph.includes(cardTemplateStart)) return null;
 
-  const lines = paragraph.split(/\r?\n/).map((line) => line.trim());
-  const comment = lines.filter((line) => line !== completeString).join('\n');
+  const comment = paragraph
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .join('\n');
   if (!comment.startsWith(cardTemplateStart)) return null;
 
-  const hasCompleteMarker = lines.includes(completeString);
   const json = comment.slice(cardTemplateStart.length).match(/^\s+(".*")\s*%%$/)?.[1];
 
   try {
     if (json) {
-      return {
-        cardTemplate: JSON.parse(json).trim(),
-        unreadableCardTemplate: '',
-        hasCompleteMarker,
-      };
+      return { cardTemplate: JSON.parse(json).trim(), unreadableCardTemplate: '' };
     }
   } catch {
     // Not valid JSON, e.g. after a hand edit.
   }
 
-  return { cardTemplate: '', unreadableCardTemplate: comment, hasCompleteMarker };
+  return { cardTemplate: '', unreadableCardTemplate: comment };
 }
 
 export function getSearchValue(item: Item, stateManager: StateManager) {

@@ -17,7 +17,6 @@ kanban-plugin: board
 
 %% kanban:template "50\u0025\u0025 \"boss\"" %%
 
-**Complete**
 - [x] Rat
 
 

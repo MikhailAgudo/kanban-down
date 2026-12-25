@@ -25,7 +25,6 @@ const lang: Partial<Lang> = {
     'Вы уверены, что хотите архивировать все завершёённые карточки в этой доске?',
 
   // parser.ts
-  Complete: 'Выполнено',
   Archive: 'Архивировать',
   'Invalid Kanban file: problems parsing frontmatter':
     'Неверный файл Kanban: не удаётся парсинг frontmatter',
@@ -185,7 +184,6 @@ const lang: Partial<Lang> = {
 
   // components/Lane/LaneForm.tsx
   'Enter list title...': 'Введите заголовок списка...',
-  'Mark cards in this list as complete': 'Отметить карточки в этом списке как завершённые',
   'Add list': 'Добавить список',
   'Add a list': 'Добавить список',
 

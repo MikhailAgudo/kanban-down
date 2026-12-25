@@ -6,9 +6,9 @@ import { boardMarkdown, cardTexts, openBoard } from '../../support/kanban';
 // A list's template is one hidden comment line under its heading. It must never be
 // taken for cards, end its comment early, or change boards that don't use templates.
 
-const plain = boardMarkdown({ Todo: ['- [ ] A', '- [ ] B'], Done: ['**Complete**', '- [x] C'] });
+const plain = boardMarkdown({ Todo: ['- [ ] A', '- [ ] B'], Done: ['- [x] C'] });
 const withLine = (line: string) =>
-  boardMarkdown({ Todo: [line, '', '- [ ] A', '- [ ] B'], Done: ['**Complete**', '- [x] C'] });
+  boardMarkdown({ Todo: [line, '', '- [ ] A', '- [ ] B'], Done: ['- [x] C'] });
 const templates = (b: Awaited<ReturnType<typeof openBoard>>) =>
   b.board.children.map((lane) => lane.data.cardTemplate);
 
@@ -29,7 +29,6 @@ describe('saving a template in the board file', () => {
     ['tags, links, dates', '#tag [[Note|alias]] ![[Pic.png]] @{2026-12-25} [a](b.md)'],
     ['headings and rules', '# Title\n---\n***\n## Archive'],
     ['code block', '```\n%% kanban:settings\n```'],
-    ['the Complete marker', '**Complete**'],
     ['inline fields and formulas', 'HP:: 12 `roll 1d6` $x^2$ <b>x</b>'],
   ])('reads back a template with %s unchanged', async (_, template) => {
     const b = await openBoard(plain);
@@ -40,10 +39,6 @@ describe('saving a template in the board file', () => {
     expect(reopened.board.data.errors).toEqual([]);
     expect(templates(reopened)).toEqual([template, template]);
     expect(cardTexts(reopened.board)).toEqual([['A', 'B'], ['C']]);
-    expect(reopened.board.children.map((l) => l.data.shouldMarkItemsComplete)).toEqual([
-      false,
-      true,
-    ]);
   });
 
   it('leaves no comment marks inside, so Obsidian hides the whole line', () => {
@@ -94,15 +89,6 @@ describe('changing the template outside the board', () => {
 
     b.modifiers.setCardTemplate([0], 'Fixed');
     expect(b.view.data).toContain('## Todo\n\n%% kanban:template "Fixed" %%\n\n- [ ] B\n');
-  });
-
-  it.each([
-    ['above', '%% kanban:template "Name" %%\n**Complete**'],
-    ['below', '**Complete**\n%% kanban:template "Name" %%'],
-  ])('reads a template with the Complete marker right %s it', async (_, lines) => {
-    const b = await openBoard(boardMarkdown({ Done: [lines, '- [x] C'] }));
-    expect(b.lane(0).data).toMatchObject({ cardTemplate: 'Name', shouldMarkItemsComplete: true });
-    expect(cardTexts(b.board)).toEqual([['C']]);
   });
 
   it('uses the first template when a list has two', async () => {

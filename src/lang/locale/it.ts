@@ -19,7 +19,6 @@ const lang: Partial<Lang> = {
   'Archive completed cards': 'Archivia schede completate',
 
   // parser.ts
-  Complete: 'Completato',
   Archive: 'Archivio',
 
   // settingHelpers.ts
@@ -108,7 +107,6 @@ const lang: Partial<Lang> = {
 
   // components/Lane/LaneForm.tsx
   'Enter list title...': 'Inserisci titolo lista...',
-  'Mark cards in this list as complete': 'Segna elementi della lista come completati',
   'Add list': 'Aggiungi lista',
   'Add a list': "Aggiungi un'altra lista",
 

@@ -96,11 +96,10 @@ describe('what each fixture contains', () => {
         {
           title: 'To do',
           maxItems: 0,
-          markComplete: false,
           cards: [card('Write the session recap'), card('Buy dice')],
         },
-        { title: 'Doing', maxItems: 0, markComplete: false, cards: [card('Draw the dungeon map')] },
-        { title: 'Done', maxItems: 0, markComplete: false, cards: [card('Invite players', 'x')] },
+        { title: 'Doing', maxItems: 0, cards: [card('Draw the dungeon map')] },
+        { title: 'Done', maxItems: 0, cards: [card('Invite players', 'x')] },
       ],
       archive: [],
     });
@@ -126,17 +125,16 @@ describe('what each fixture contains', () => {
     ]);
   });
 
-  it('statuses.md keeps WIP limits, the Complete marker and custom task statuses', async () => {
+  it('statuses.md keeps WIP limits and custom task statuses', async () => {
     const { board } = await loadBoard(fixture('statuses.md'));
     expect(summarize(board).lanes).toEqual([
       {
         title: 'Doing',
         maxItems: 3,
-        markComplete: false,
         cards: [card('Half-written chapter', '/'), card('Not started')],
       },
-      { title: 'Dropped', maxItems: 0, markComplete: false, cards: [card('Cancelled idea', '-')] },
-      { title: 'Done', maxItems: 0, markComplete: true, cards: [card('Finished chapter', 'x')] },
+      { title: 'Dropped', maxItems: 0, cards: [card('Cancelled idea', '-')] },
+      { title: 'Done', maxItems: 0, cards: [card('Finished chapter', 'x')] },
     ]);
   });
 
@@ -190,13 +188,11 @@ describe('what each fixture contains', () => {
         {
           title: 'Big heading lane',
           maxItems: 0,
-          markComplete: false,
           cards: [card('Card right after heading'), card('Done card', 'x')],
         },
         {
           title: 'Small heading lane',
           maxItems: 0,
-          markComplete: false,
           cards: [card('Another card\nwith a three-space continuation')],
         },
       ],
@@ -229,6 +225,16 @@ describe('what each fixture contains', () => {
 });
 
 describe('files written by other tools', () => {
+  it('ignores the "**Complete**" line that Obsidian Kanban and older versions wrote', async () => {
+    // It made a list check its cards, which Kanban Down no longer does.
+    const old = fixture('statuses.md').replace('## Done\n\n', '## Done\n\n**Complete**\n');
+    expect(old).not.toBe(fixture('statuses.md'));
+
+    const { board, save } = await loadBoard(old);
+    expect(board.data.errors).toEqual([]);
+    expect(save()).toBe(fixture('statuses.md'));
+  });
+
   it('reads a board with Windows line endings the same as one with Unix line endings', async () => {
     for (const name of ['basic.md', 'multiline.md', 'statuses.md', 'archive.md']) {
       const unix = await loadBoard(fixture(name));

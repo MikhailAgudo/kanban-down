@@ -21,7 +21,7 @@ const board = (template = '', settings = {}) =>
   boardMarkdown(
     {
       Todo: [...(template ? [cardTemplateToComment(template), ''] : []), '- [ ] A', '- [ ] B'],
-      Done: ['**Complete**', '- [x] C'],
+      Done: ['- [x] C'],
     },
     {
       settings: {
@@ -86,12 +86,6 @@ describe('the template button', () => {
     expect(compact.findAll(`${cls('lane-header-wrapper')} ${button}`)).toHaveLength(2);
     const normal = await renderBoard(board());
     expect(normal.findAll(`${cls('item-button-wrapper')} ${button}`)).toHaveLength(2);
-  });
-
-  it('adds a completed card to a list that marks cards complete', async () => {
-    const b = await renderBoard(board());
-    await press(b, 1);
-    expect(b.card(1, 1).data).toMatchObject({ checked: true, checkChar: 'x' });
   });
 
   it.each(['append', 'prepend-compact'] as const)(

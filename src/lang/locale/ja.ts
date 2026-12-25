@@ -26,7 +26,6 @@ const lang: Partial<Lang> = {
     'このボードに含まれるすべての完了したカードをアーカイブしますか？',
 
   // parser.ts
-  Complete: '完了',
   Archive: 'アーカイブ',
   'Invalid Kanban file: problems parsing frontmatter':
     '無効なカンバンファイル: フロントマターのパースに問題があります',
@@ -154,7 +153,6 @@ const lang: Partial<Lang> = {
 
   // components/Lane/LaneForm.tsx
   'Enter list title...': 'リストタイトルを編集…',
-  'Mark cards in this list as complete': 'このリストに含まれるカードを完了としてマークする',
   'Add list': 'リストを追加',
   'Add a list': 'リストを追加',
 

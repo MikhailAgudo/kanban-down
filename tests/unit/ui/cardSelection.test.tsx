@@ -232,7 +232,7 @@ const openMenu = (b: RenderedBoard, text: string) =>
 describe('"Move to list" in the menu of one card', () => {
   const board = boardMarkdown({
     Todo: ['- [ ] A', '- [ ] B'],
-    Done: ['**Complete**', '- [x] C'],
+    Done: ['- [x] C'],
   });
   const moveTo = async (b: RenderedBoard, card: string, list: string) => {
     await openMenu(b, card);
@@ -240,10 +240,10 @@ describe('"Move to list" in the menu of one card', () => {
     await b.update(() => menuItem(list, lists).callback!(null as never));
   };
 
-  it('completes the card in a list that marks cards complete, as dragging does', async () => {
+  it('puts the card at the top of the list and leaves its checkbox alone', async () => {
     const b = await renderBoard(board);
     await moveTo(b, 'B', 'Done');
-    expect(b.writeToDisk()).toContain('**Complete**\n- [x] B\n- [x] C\n');
+    expect(b.writeToDisk()).toContain('## Done\n\n- [ ] B\n- [x] C\n');
 
     await moveTo(b, 'B', 'Todo');
     expect(b.writeToDisk()).toContain('- [ ] B\n- [ ] A\n');

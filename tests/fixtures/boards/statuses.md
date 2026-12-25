@@ -17,7 +17,6 @@ kanban-plugin: board
 
 ## Done
 
-**Complete**
 - [x] Finished chapter
 
 

@@ -1,7 +1,6 @@
 import { Nestable } from 'src/dnd/types';
 import {
   appendEntities,
-  getEntityFromPath,
   insertEntity,
   moveEntity,
   prependEntities,
@@ -119,43 +118,6 @@ describe('moveEntity for lanes', () => {
   });
 });
 
-describe('moveEntity transform and replace hooks', () => {
-  it('inserts the transformed card and removes the original', () => {
-    const board = moveEntity(makeBoard(), [0, 0], [1, 0], (card) => ({
-      ...card,
-      data: { checked: true },
-    }));
-
-    expect(layout(board)).toMatchObject({ laneA: ['a2', 'a3'], laneB: ['a1', 'b1'] });
-    expect(getEntityFromPath(board, [1, 0]).data).toEqual({ checked: true });
-  });
-
-  it('inserts every card when the transform returns several', () => {
-    const board = moveEntity(makeBoard(), [0, 0], [1, 1], (card) => [card, node('a1-next')]);
-
-    expect(layout(board)).toMatchObject({
-      laneA: ['a2', 'a3'],
-      laneB: ['b1', 'a1', 'a1-next'],
-    });
-  });
-
-  it('leaves the replacement where the card was when moving to another lane', () => {
-    const board = moveEntity(makeBoard(), [0, 1], [1, 0], undefined, () => node('a2-copy'));
-
-    expect(layout(board)).toMatchObject({
-      laneA: ['a1', 'a2-copy', 'a3'],
-      laneB: ['a2', 'b1'],
-    });
-  });
-
-  it('leaves the replacement where the card was when moving down the same lane', () => {
-    // The replacement keeps the list length, so the gap index must not shift.
-    const board = moveEntity(makeBoard(), [0, 0], [0, 3], undefined, () => node('a1-copy'));
-
-    expect(layout(board).laneA).toEqual(['a1-copy', 'a2', 'a3', 'a1']);
-  });
-});
-
 describe('moveEntity immutability', () => {
   it('does not change the board it was given', () => {
     const board = makeBoard();
@@ -200,7 +162,6 @@ describe('insert, remove, append and prepend', () => {
 
   it('removes a card, or replaces it when given a replacement', () => {
     expect(layout(removeEntity(makeBoard(), [0, 1])).laneA).toEqual(['a1', 'a3']);
-    expect(layout(removeEntity(makeBoard(), [0, 1], node('x'))).laneA).toEqual(['a1', 'x', 'a3']);
   });
 
   it('appends and prepends cards to a lane', () => {
