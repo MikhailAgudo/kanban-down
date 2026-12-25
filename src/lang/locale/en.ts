@@ -224,6 +224,8 @@ const en = {
   'Card title...': 'Card title...',
   'Add card': 'Add card',
   'Add a card': 'Add a card',
+  'Add a card from the template': 'Add a card from the template',
+  'Add an empty card': 'Add an empty card',
 
   // components/Item/ItemMenu.ts
   'Edit card': 'Edit card',
@@ -245,6 +247,12 @@ const en = {
   'Move to top': 'Move to top',
   'Move to bottom': 'Move to bottom',
   'Move to list': 'Move to list',
+  'Select card': 'Select card',
+  'Deselect card': 'Deselect card',
+  'Move selected cards to list': 'Move selected cards to list',
+  'Clear selection': 'Clear selection',
+  '1 card selected': '1 card selected',
+  '{count} cards selected': '{count} cards selected',
 
   // components/Lane/LaneForm.tsx
   'Enter list title...': 'Enter list title...',
@@ -267,6 +275,10 @@ const en = {
     'Are you sure you want to archive all cards in this list?',
   'Yes, archive cards': 'Yes, archive cards',
   'Edit list': 'Edit list',
+  'Edit card template': 'Edit card template',
+  'Card template': 'Card template',
+  'Cards added with the template button start with this text.':
+    'Cards added with the template button start with this text.',
   'Archive cards': 'Archive cards',
   'Archive list': 'Archive list',
   'Delete list': 'Delete list',

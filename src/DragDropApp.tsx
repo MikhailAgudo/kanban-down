@@ -6,19 +6,14 @@ import { KanbanView } from './KanbanView';
 import { DraggableItem } from './components/Item/Item';
 import { DraggableLane } from './components/Lane/Lane';
 import { KanbanContext } from './components/context';
-import { c, maybeCompleteForMove } from './components/helpers';
+import { c } from './components/helpers';
 import { Board, DataTypes, Item, Lane } from './components/types';
 import { DndContext } from './dnd/components/DndContext';
 import { DragOverlay } from './dnd/components/DragOverlay';
-import { Entity, Nestable } from './dnd/types';
-import {
-  getEntityFromPath,
-  insertEntity,
-  moveEntity,
-  removeEntity,
-  updateEntity,
-} from './dnd/util/data';
+import { Entity } from './dnd/types';
+import { getEntityFromPath, insertEntity, moveEntity, removeEntity } from './dnd/util/data';
 import { getBoardModifiers } from './helpers/boardModifiers';
+import { moveCards, moveCardsToBoard } from './helpers/moveCards';
 import KanbanPlugin from './main';
 import { frontmatterKey } from './parsers/common';
 import {
@@ -102,160 +97,109 @@ export function DragDropApp({ win, plugin }: { win: Window; plugin: KanbanPlugin
       const inDropArea =
         dropEntityData.acceptsSort && !dropEntityData.acceptsSort.includes(dragEntityData.type);
 
+      const isCard = dragEntityData.type === DataTypes.Item;
+
       // Same board
       if (sourceFile === destinationFile) {
         const view = plugin.getKanbanView(dragEntity.scopeId, dragEntityData.win);
-        const stateManager = plugin.stateManagers.get(view.file);
+        const stateManager = view && plugin.stateManagers.get(view.file);
+        if (!view || !stateManager) return;
 
         if (inDropArea) {
           dropPath.push(0);
         }
 
+        if (isCard) {
+          stateManager.setState((board) => {
+            const paths = view.selection.getPathsToMove(board, dragEntityData.id, dragPath);
+            return moveCards(stateManager, board, paths, dropPath);
+          });
+          if (view.selection.has(dragEntityData.id)) view.selection.clear();
+          return;
+        }
+
         return stateManager.setState((board) => {
-          const entity = getEntityFromPath(board, dragPath);
-          const newBoard: Board = moveEntity(
-            board,
-            dragPath,
-            dropPath,
-            (entity) => {
-              if (entity.type === DataTypes.Item) {
-                const { next } = maybeCompleteForMove(
-                  stateManager,
-                  board,
-                  dragPath,
-                  stateManager,
-                  board,
-                  dropPath,
-                  entity
-                );
-                return next;
-              }
-              return entity;
-            },
-            (entity) => {
-              if (entity.type === DataTypes.Item) {
-                const { replacement } = maybeCompleteForMove(
-                  stateManager,
-                  board,
-                  dragPath,
-                  stateManager,
-                  board,
-                  dropPath,
-                  entity
-                );
-                return replacement;
-              }
-            }
-          );
+          const newBoard: Board = moveEntity(board, dragPath, dropPath);
+          const from = dragPath.last();
+          let to = dropPath.last();
 
-          if (entity.type === DataTypes.Lane) {
-            const from = dragPath.last();
-            let to = dropPath.last();
+          if (from < to) to -= 1;
 
-            if (from < to) to -= 1;
+          const collapsedState = view.getViewState('list-collapse');
+          const op = (collapsedState: boolean[]) => {
+            const newState = [...collapsedState];
+            newState.splice(to, 0, newState.splice(from, 1)[0]);
+            return newState;
+          };
 
-            const collapsedState = view.getViewState('list-collapse');
-            const op = (collapsedState: boolean[]) => {
-              const newState = [...collapsedState];
-              newState.splice(to, 0, newState.splice(from, 1)[0]);
-              return newState;
-            };
+          view.setViewState('list-collapse', undefined, op);
 
-            view.setViewState('list-collapse', undefined, op);
-
-            return update<Board>(newBoard, {
-              data: { settings: { 'list-collapse': { $set: op(collapsedState) } } },
-            });
-          }
-
-          // Remove sorting in the destination lane
-          const destinationParentPath = dropPath.slice(0, -1);
-          const destinationParent = getEntityFromPath(board, destinationParentPath);
-
-          if (destinationParent?.data?.sorted !== undefined) {
-            return updateEntity(newBoard, destinationParentPath, {
-              data: {
-                $unset: ['sorted'],
-              },
-            });
-          }
-
-          return newBoard;
+          return update<Board>(newBoard, {
+            data: { settings: { 'list-collapse': { $set: op(collapsedState) } } },
+          });
         });
       }
 
       const sourceView = plugin.getKanbanView(dragEntity.scopeId, dragEntityData.win);
-      const sourceStateManager = plugin.stateManagers.get(sourceView.file);
+      const sourceStateManager = sourceView && plugin.stateManagers.get(sourceView.file);
       const destinationView = plugin.getKanbanView(dropEntity.scopeId, dropEntityData.win);
-      const destinationStateManager = plugin.stateManagers.get(destinationView.file);
+      const destinationStateManager =
+        destinationView && plugin.stateManagers.get(destinationView.file);
+      if (!sourceView || !sourceStateManager || !destinationView || !destinationStateManager) {
+        return;
+      }
+
+      if (inDropArea) {
+        const parent = getEntityFromPath(destinationStateManager.state, dropPath);
+        const shouldAppend =
+          (destinationStateManager.getSetting('new-card-insertion-method') || 'append') ===
+          'append';
+
+        if (shouldAppend) dropPath.push(parent.children.length);
+        else dropPath.push(0);
+      }
+
+      if (isCard) {
+        const paths = sourceView.selection.getPathsToMove(
+          sourceStateManager.state,
+          dragEntityData.id,
+          dragPath
+        );
+        moveCardsToBoard(sourceStateManager, paths, destinationStateManager, dropPath);
+        if (sourceView.selection.has(dragEntityData.id)) sourceView.selection.clear();
+        return;
+      }
 
       sourceStateManager.setState((sourceBoard) => {
-        const entity = getEntityFromPath(sourceBoard, dragPath);
-        let replacementEntity: Nestable;
+        const lane = getEntityFromPath(sourceBoard, dragPath);
 
         destinationStateManager.setState((destinationBoard) => {
-          if (inDropArea) {
-            const parent = getEntityFromPath(destinationStateManager.state, dropPath);
-            const shouldAppend =
-              (destinationStateManager.getSetting('new-card-insertion-method') || 'append') ===
-              'append';
-
-            if (shouldAppend) dropPath.push(parent.children.length);
-            else dropPath.push(0);
-          }
-
-          const toInsert: Nestable[] = [];
-
-          if (entity.type === DataTypes.Item) {
-            const { next, replacement } = maybeCompleteForMove(
-              sourceStateManager,
-              sourceBoard,
-              dragPath,
-              destinationStateManager,
-              destinationBoard,
-              dropPath,
-              entity
-            );
-            replacementEntity = replacement;
-            toInsert.push(next);
-          } else {
-            toInsert.push(entity);
-          }
-
-          if (entity.type === DataTypes.Lane) {
-            const collapsedState = destinationView.getViewState('list-collapse');
-            const val = sourceView.getViewState('list-collapse')[dragPath.last()];
-            const op = (collapsedState: boolean[]) => {
-              const newState = [...collapsedState];
-              newState.splice(dropPath.last(), 0, val);
-              return newState;
-            };
-
-            destinationView.setViewState('list-collapse', undefined, op);
-
-            return update<Board>(insertEntity(destinationBoard, dropPath, toInsert), {
-              data: { settings: { 'list-collapse': { $set: op(collapsedState) } } },
-            });
-          } else {
-            return insertEntity(destinationBoard, dropPath, toInsert);
-          }
-        });
-
-        if (entity.type === DataTypes.Lane) {
-          const collapsedState = sourceView.getViewState('list-collapse');
+          const collapsedState = destinationView.getViewState('list-collapse');
+          const val = sourceView.getViewState('list-collapse')[dragPath.last()];
           const op = (collapsedState: boolean[]) => {
             const newState = [...collapsedState];
-            newState.splice(dragPath.last(), 1);
+            newState.splice(dropPath.last(), 0, val);
             return newState;
           };
-          sourceView.setViewState('list-collapse', undefined, op);
 
-          return update<Board>(removeEntity(sourceBoard, dragPath), {
+          destinationView.setViewState('list-collapse', undefined, op);
+
+          return update<Board>(insertEntity(destinationBoard, dropPath, [lane]), {
             data: { settings: { 'list-collapse': { $set: op(collapsedState) } } },
           });
-        } else {
-          return removeEntity(sourceBoard, dragPath, replacementEntity);
-        }
+        });
+
+        const collapsedState = sourceView.getViewState('list-collapse');
+        const op = (collapsedState: boolean[]) => {
+          const newState = [...collapsedState];
+          newState.splice(dragPath.last(), 1);
+          return newState;
+        };
+        sourceView.setViewState('list-collapse', undefined, op);
+
+        return update<Board>(removeEntity(sourceBoard, dragPath), {
+          data: { settings: { 'list-collapse': { $set: op(collapsedState) } } },
+        });
       });
     },
     [views]
@@ -267,9 +211,9 @@ export function DragDropApp({ win, plugin }: { win: Window; plugin: KanbanPlugin
         {...portals}
         <DragOverlay>
           {(entity, styles) => {
-            const [data, context] = useMemo(() => {
+            const [data, context, cardCount] = useMemo(() => {
               if (entity.scopeId === 'htmldnd') {
-                return [null, null];
+                return [null, null, 0];
               }
 
               const overlayData = entity.getData();
@@ -288,6 +232,8 @@ export function DragDropApp({ win, plugin }: { win: Window; plugin: KanbanPlugin
                   boardModifiers,
                   filePath,
                 },
+                view.selection.getPathsToMove(stateManager.state, overlayData.id, entity.getPath())
+                  .length,
               ];
             }, [entity]);
 
@@ -327,8 +273,12 @@ export function DragDropApp({ win, plugin }: { win: Window; plugin: KanbanPlugin
             if (data?.type === DataTypes.Item) {
               return (
                 <KanbanContext.Provider value={context}>
-                  <div className={c('drag-container')} style={styles}>
+                  <div
+                    className={classcat([c('drag-container'), { 'is-multiple': cardCount > 1 }])}
+                    style={styles}
+                  >
                     <DraggableItem item={data as Item} itemIndex={0} isStatic={true} />
+                    {cardCount > 1 && <div className={c('drag-count')}>{cardCount}</div>}
                   </div>
                 </KanbanContext.Provider>
               );

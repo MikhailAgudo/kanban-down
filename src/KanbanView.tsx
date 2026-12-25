@@ -13,6 +13,7 @@ import {
 } from 'obsidian';
 
 import { KanbanFormat, KanbanSettings, KanbanViewSettings, SettingsModal } from './Settings';
+import { CardSelection } from './components/Item/CardSelection';
 import { Kanban } from './components/Kanban';
 import { BasicMarkdownRenderer } from './components/MarkdownRenderer/MarkdownRenderer';
 import { c } from './components/helpers';
@@ -41,6 +42,12 @@ export class KanbanView extends TextFileView implements HoverParent {
   viewSettings: KanbanViewSettings = {};
   /** True between onload and onunload. */
   isLoaded = false;
+
+  private _selection?: CardSelection;
+  /** The cards selected in this pane, which move together. */
+  get selection(): CardSelection {
+    return (this._selection ??= new CardSelection());
+  }
 
   get isPrimary(): boolean {
     return this.plugin.getStateManager(this.file)?.getAView() === this;
@@ -215,6 +222,7 @@ export class KanbanView extends TextFileView implements HoverParent {
 
     if (clear) {
       this.activeEditor = null;
+      this.selection.clear();
       this.clearPreviewCache();
       Object.values(this.actionButtons).forEach((b) => b.remove());
       this.actionButtons = {};

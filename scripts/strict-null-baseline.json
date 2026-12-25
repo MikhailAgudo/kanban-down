@@ -31,7 +31,7 @@
   "src/dnd/util/animation.ts": 2,
   "src/dnd/util/data.ts": 2,
   "src/dnd/util/hitbox.ts": 1,
-  "src/DragDropApp.tsx": 61,
+  "src/DragDropApp.tsx": 42,
   "src/KanbanView.tsx": 30,
   "src/main.ts": 33,
   "src/Settings.ts": 2,

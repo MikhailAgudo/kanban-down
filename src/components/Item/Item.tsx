@@ -1,4 +1,5 @@
 import classcat from 'classcat';
+import update from 'immutability-helper';
 import {
   JSX,
   memo,
@@ -24,6 +25,7 @@ import {
 import { KanbanContext, SearchContext } from '../context';
 import { c } from '../helpers';
 import { EditState, EditingState, Item, isEditing } from '../types';
+import { useIsCardSelected } from './CardSelection';
 import { useItemMenu } from './ItemMenu';
 import { getItemClassModifiers } from './helpers';
 import { isWidgetDoubleClick, trackCardClick } from './inlineWidgets';
@@ -34,7 +36,7 @@ import { useCardText } from './useCardText';
  * kanban-plugin__ prefix left off the plugin's own classes:
  *
  * div.item-wrapper                     drag handle
- *   div.item  is-complete, has-tag-*   (getItemClassModifiers)
+ *   div.item  is-complete, has-tag-*   (getItemClassModifiers), is-selected
  *     div.item-content-wrapper         double-click edits (except on an inline
  *                                      plugin's widget), right-click opens the menu
  *       div.item-title-wrapper
@@ -132,7 +134,7 @@ const VisibleItemInner = memo(function VisibleItemInner({
   searchQuery,
   isStatic,
 }: ItemInnerProps) {
-  const { stateManager, boardModifiers } = useContext(KanbanContext);
+  const { stateManager, boardModifiers, view } = useContext(KanbanContext);
   const [editState, setEditState] = useState<EditState>(EditingState.cancel);
 
   const dndManager = useContext(DndManagerContext);
@@ -148,13 +150,15 @@ const VisibleItemInner = memo(function VisibleItemInner({
     };
   }, [dndManager, editState]);
 
+  const path = useNestedEntityPath();
+
   useEffect(() => {
-    if (item.data.forceEditMode) {
-      setEditState({ x: 0, y: 0 });
+    if (item.data.forceEditMode && !isStatic) {
+      setEditState({ x: 0, y: 0, cursor: 'first-line-end' });
+      // Only open the editor once, not again when the card moves to another list.
+      boardModifiers.updateItem(path, update(item, { data: { forceEditMode: { $set: false } } }));
     }
   }, [item.data.forceEditMode]);
-
-  const path = useNestedEntityPath();
 
   const showItemMenu = useItemMenu({
     boardModifiers,
@@ -162,6 +166,7 @@ const VisibleItemInner = memo(function VisibleItemInner({
     setEditState: setEditState,
     stateManager,
     path,
+    view,
   });
 
   const onContextMenu: JSX.MouseEventHandler<HTMLDivElement> = useCallback(
@@ -182,6 +187,8 @@ const VisibleItemInner = memo(function VisibleItemInner({
   const onDoubleClick: JSX.MouseEventHandler<HTMLDivElement> = useCallback(
     (e) => {
       if (isWidgetDoubleClick(e)) return;
+      // Two quick clicks that select cards.
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
       setEditState({ x: e.clientX, y: e.clientY });
     },
     [setEditState]
@@ -297,6 +304,7 @@ export const DraggableItem = memo(function DraggableItem(props: DraggableItemPro
 
   const bindHandle = useDragHandle(measureRef, measureRef);
 
+  const isSelected = useIsCardSelected(innerProps.item.id);
   const isMatch = search?.query ? innerProps.item.data.titleSearch.includes(search.query) : false;
   const classModifiers: string[] = getItemClassModifiers(stateManager.app, innerProps.item);
 
@@ -308,7 +316,10 @@ export const DraggableItem = memo(function DraggableItem(props: DraggableItemPro
       }}
       className={c('item-wrapper')}
     >
-      <div ref={elementRef} className={classcat([c('item'), ...classModifiers])}>
+      <div
+        ref={elementRef}
+        className={classcat([c('item'), ...classModifiers, { 'is-selected': isSelected }])}
+      >
         {props.isStatic ? (
           <ItemInner
             {...innerProps}

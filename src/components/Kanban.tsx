@@ -19,6 +19,7 @@ import { LaneForm } from './Lane/LaneForm';
 import { KanbanContext, SearchContext } from './context';
 import { baseClassName, c, useSearchValue } from './helpers';
 import { DataTypes } from './types';
+import { useBoardSelection } from './useBoardSelection';
 
 const boardScrollTiggers = [DataTypes.Item, DataTypes.Lane];
 const boardAccepts = [DataTypes.Lane];
@@ -63,6 +64,12 @@ function getCSSClass(frontmatter: Record<string, any>): string[] {
 export const Kanban = ({ view, stateManager }: KanbanProps) => {
   const boardData = stateManager.useState();
   const isAnythingDragging = useIsAnythingDragging();
+
+  const {
+    count: selectedCount,
+    isMovingSelection,
+    ...selectionHandlers
+  } = useBoardSelection(view, boardData);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const boardWheelGestureRef = useRef<BoardWheelGesture | null>(null);
@@ -298,10 +305,12 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
               baseClassName,
               {
                 'something-is-dragging': isAnythingDragging,
+                'is-moving-selection': isAnythingDragging && isMovingSelection,
               },
               ...getCSSClass(boardData.data.frontmatter),
             ])}
             {...html5DragHandlers}
+            {...selectionHandlers}
           >
             {(isLaneFormVisible || boardData.children.length === 0) && (
               <LaneForm onNewLane={onNewLane} closeLaneForm={closeLaneForm} />
@@ -364,6 +373,22 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
                 </Sortable>
               </div>
             </ScrollContainer>
+            {selectedCount > 0 && (
+              <div className={c('selection-bar')} role="status">
+                <span>
+                  {selectedCount === 1
+                    ? t('1 card selected')
+                    : t('{count} cards selected').replace('{count}', String(selectedCount))}
+                </span>
+                <a
+                  className="clickable-icon"
+                  onClick={() => view.selection.clear()}
+                  aria-label={t('Clear selection')}
+                >
+                  <Icon name="lucide-x" />
+                </a>
+              </div>
+            )}
           </div>
         </SearchContext.Provider>
       </KanbanContext.Provider>

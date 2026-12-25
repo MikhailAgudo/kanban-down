@@ -1,9 +1,11 @@
 import update from 'immutability-helper';
 import { Menu, Platform, TFolder } from 'obsidian';
 import { Dispatch, StateUpdater, useCallback } from 'preact/hooks';
+import { KanbanView } from 'src/KanbanView';
 import { StateManager } from 'src/StateManager';
 import { Path } from 'src/dnd/types';
 import { moveEntity } from 'src/dnd/util/data';
+import { moveCards } from 'src/helpers/moveCards';
 import { t } from 'src/lang/helpers';
 import { createNewMarkdownFile, setSubmenu } from 'src/obsidianInternals';
 
@@ -31,6 +33,75 @@ interface UseItemMenuParams {
   path: Path;
   boardModifiers: BoardModifiers;
   stateManager: StateManager;
+  view: KanbanView;
+}
+
+/** Adds a "Move to list" item. `currentLane` gets a check mark. */
+function addMoveToList(
+  menu: Menu,
+  title: string,
+  stateManager: StateManager,
+  currentLane: number | null,
+  onMove: (laneIndex: number) => void
+) {
+  const addLists = (menu: Menu) => {
+    const lanes = stateManager.state.children;
+    if (lanes.length <= 1) return;
+    lanes.forEach((lane, i) => {
+      menu.addItem((item) =>
+        item
+          .setIcon('lucide-square-kanban')
+          .setChecked(currentLane === i)
+          .setTitle(lane.data.title)
+          .onClick(() => {
+            if (currentLane !== i) onMove(i);
+          })
+      );
+    });
+  };
+
+  if (Platform.isPhone) {
+    addLists(menu);
+  } else {
+    menu.addItem((item) => {
+      item.setTitle(title).setIcon('lucide-square-kanban');
+      // Without submenus, the lists follow the "Move to list" item.
+      addLists(setSubmenu(item) ?? menu);
+    });
+  }
+}
+
+/** The menu of a card that is selected together with others. */
+function showSelectionMenu(
+  coordinates: { x: number; y: number },
+  paths: Path[],
+  stateManager: StateManager,
+  view: KanbanView
+) {
+  const menu = new Menu();
+  const lanes = new Set(paths.map((path) => path[0]));
+
+  addMoveToList(
+    menu,
+    t('Move selected cards to list'),
+    stateManager,
+    lanes.size === 1 ? paths[0][0] : null,
+    (laneIndex) => {
+      stateManager.setState((board) =>
+        moveCards(stateManager, board, view.selection.getPaths(board), [laneIndex, 0])
+      );
+      view.selection.clear();
+    }
+  );
+
+  menu
+    .addSeparator()
+    .addItem((i) => {
+      i.setIcon('lucide-x')
+        .setTitle(t('Clear selection'))
+        .onClick(() => view.selection.clear());
+    })
+    .showAtPosition(coordinates);
 }
 
 export function useItemMenu({
@@ -39,10 +110,20 @@ export function useItemMenu({
   path,
   boardModifiers,
   stateManager,
+  view,
 }: UseItemMenuParams) {
   return useCallback(
     (e: MouseEvent) => {
       const coordinates = { x: e.clientX, y: e.clientY };
+
+      if (view.selection.has(item.id)) {
+        const selected = view.selection.getPaths(stateManager.state);
+        if (selected.length > 1) {
+          showSelectionMenu(coordinates, selected, stateManager, view);
+          return;
+        }
+      }
+
       const hasDate = !!item.data.metadata.date;
       const hasTime = !!item.data.metadata.time;
 
@@ -50,6 +131,13 @@ export function useItemMenu({
         i.setIcon('lucide-edit')
           .setTitle(t('Edit card'))
           .onClick(() => setEditState(coordinates));
+      });
+
+      menu.addItem((i) => {
+        const isSelected = view.selection.has(item.id);
+        i.setIcon('lucide-check-square')
+          .setTitle(isSelected ? t('Deselect card') : t('Select card'))
+          .onClick(() => view.selection.toggle(item.id));
       });
 
       menu
@@ -258,37 +346,12 @@ export function useItemMenu({
 
       menu.addSeparator();
 
-      const addMoveToOptions = (menu: Menu) => {
-        const lanes = stateManager.state.children;
-        if (lanes.length <= 1) return;
-        for (let i = 0, len = lanes.length; i < len; i++) {
-          menu.addItem((item) =>
-            item
-              .setIcon('lucide-square-kanban')
-              .setChecked(path[0] === i)
-              .setTitle(lanes[i].data.title)
-              .onClick(() => {
-                if (path[0] === i) return;
-                stateManager.setState((boardData) => {
-                  return moveEntity(boardData, path, [i, 0]);
-                });
-              })
-          );
-        }
-      };
-
-      if (Platform.isPhone) {
-        addMoveToOptions(menu);
-      } else {
-        menu.addItem((item) => {
-          item.setTitle(t('Move to list')).setIcon('lucide-square-kanban');
-          // Without submenus, the lists follow the "Move to list" item.
-          addMoveToOptions(setSubmenu(item) ?? menu);
-        });
-      }
+      addMoveToList(menu, t('Move to list'), stateManager, path[0], (laneIndex) => {
+        stateManager.setState((boardData) => moveEntity(boardData, path, [laneIndex, 0]));
+      });
 
       menu.showAtPosition(coordinates);
     },
-    [setEditState, item, path, boardModifiers, stateManager]
+    [setEditState, item, path, boardModifiers, stateManager, view]
   );
 }

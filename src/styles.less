@@ -433,13 +433,25 @@ button.kanban-plugin__lane-settings-button + button.kanban-plugin__lane-settings
   padding: 8px;
   flex-shrink: 0;
   flex-grow: 0;
+  display: flex;
+  gap: 4px;
   > button {
     text-align: left;
-    width: 100%;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  > button.kanban-plugin__add-from-template {
+    flex: 0 0 auto;
+    padding-inline: 8px;
   }
 }
 
-.kanban-plugin__lane-header-wrapper + .kanban-plugin__item-button-wrapper {
+.kanban-plugin__add-from-template > .kanban-plugin__icon {
+  display: flex;
+}
+
+.kanban-plugin__lane-header-wrapper + .kanban-plugin__item-button-wrapper,
+.kanban-plugin__card-template-form + .kanban-plugin__item-button-wrapper {
   border-top: none;
   border-bottom: 1px solid var(--background-modifier-border);
   padding-block: 4px 8px;
@@ -459,7 +471,44 @@ button.kanban-plugin__lane-settings-button + button.kanban-plugin__lane-settings
   }
 }
 
-.kanban-plugin__lane-header-wrapper + .kanban-plugin__item-form {
+.kanban-plugin__card-template-form {
+  padding: 8px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  .kanban-plugin__item-input-wrapper {
+    flex-grow: 0;
+    margin-block: 6px;
+    padding-block: 6px;
+    padding-inline: 8px;
+    border: 1px solid var(--background-modifier-border);
+    background-color: var(--background-primary);
+    border-radius: var(--input-radius);
+    min-height: var(--input-height);
+    max-height: 50vh;
+    overflow-y: auto;
+  }
+  // The panel has its own Save button.
+  button.kanban-plugin__item-submit-button {
+    display: none;
+  }
+}
+
+.kanban-plugin__card-template-title {
+  font-size: 0.8125rem;
+  font-weight: var(--font-semibold);
+}
+
+.kanban-plugin__card-template-description {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.kanban-plugin__card-template-actions {
+  display: flex;
+  gap: 5px;
+}
+
+.kanban-plugin__lane-header-wrapper + .kanban-plugin__item-form,
+.kanban-plugin__card-template-form + .kanban-plugin__item-form {
   border-top: none;
   border-bottom: 1px solid var(--background-modifier-border);
   padding-block: 4px 8px;
@@ -539,6 +588,70 @@ button.kanban-plugin__new-item-button {
 
 .kanban-plugin__item-content-wrapper {
   background: var(--background-primary);
+}
+
+// Cards selected to be moved together.
+.kanban-plugin__item.is-selected {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 1px var(--interactive-accent);
+
+  .kanban-plugin__item-content-wrapper,
+  .kanban-plugin__item-title-wrapper {
+    background: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary));
+  }
+}
+
+// The dragged card stands for the whole selection, so fade the ones it takes along.
+.kanban-plugin.is-moving-selection .kanban-plugin__item.is-selected {
+  opacity: 0.35;
+}
+
+.kanban-plugin__drag-container.is-multiple > .kanban-plugin__item-wrapper .kanban-plugin__item {
+  // Two more card edges below, like a stack.
+  box-shadow:
+    0 0 0 2px var(--interactive-accent),
+    4px 5px 0 0 var(--background-primary),
+    4px 5px 0 1px var(--interactive-accent),
+    8px 10px 0 0 var(--background-primary),
+    8px 10px 0 1px var(--interactive-accent);
+}
+
+.kanban-plugin__drag-count {
+  position: absolute;
+  inset-block-start: -10px;
+  inset-inline-end: -10px;
+  min-width: 22px;
+  padding: 4px 6px;
+  border-radius: 11px;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-size: 0.8125rem;
+  font-weight: var(--font-semibold);
+  line-height: 14px;
+  text-align: center;
+}
+
+.kanban-plugin__selection-bar {
+  position: absolute;
+  inset-block-end: 20px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 4px;
+  padding-inline: 14px 6px;
+  border: 1px solid var(--interactive-accent);
+  border-radius: 999px;
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s);
+  font-size: 0.875rem;
+  white-space: nowrap;
+
+  .is-mobile & {
+    inset-block-end: calc(20px + var(--mobile-navbar-height, 0px));
+  }
 }
 
 // Don't put content-visibility: auto on cards. Chromium re-checks every such element
