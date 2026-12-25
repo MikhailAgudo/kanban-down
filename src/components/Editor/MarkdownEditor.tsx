@@ -16,7 +16,7 @@ import {
 
 import { KanbanContext } from '../context';
 import { c, noop } from '../helpers';
-import { EditState, isEditing } from '../types';
+import { EditCoordinates, EditState, isEditing } from '../types';
 import { datePlugins, stateManagerField } from './dateWidget';
 import { matchDateTrigger, matchTimeTrigger } from './suggest';
 
@@ -60,6 +60,12 @@ function getMarkdownController(
       return view.file.path;
     },
   };
+}
+
+function getCursorPosition(cm: EditorView, coordinates: EditCoordinates) {
+  if (coordinates.cursor === 'first-line-end') return cm.state.doc.line(1).to;
+  if (coordinates.cursor === 'end') return cm.state.doc.length;
+  return cm.posAtCoords(coordinates, false);
 }
 
 type EnterHandler = MarkdownEditorProps['onEnter'];
@@ -167,7 +173,7 @@ export function MarkdownEditor({
       internalRef.current = cm;
       if (editorRef) editorRef.current = cm;
       if (isEditing(editState)) {
-        cm.dispatch({ selection: EditorSelection.single(cm.posAtCoords(editState, false)) });
+        cm.dispatch({ selection: EditorSelection.single(getCursorPosition(cm, editState)) });
       }
       cm.focus();
 
@@ -268,7 +274,7 @@ export function MarkdownEditor({
     if (isEditing(editState)) {
       cm.dispatch({
         userEvent: 'select.pointer',
-        selection: EditorSelection.single(cm.posAtCoords(editState, false)),
+        selection: EditorSelection.single(getCursorPosition(cm, editState)),
       });
 
       cm.dom.win.setTimeout(() => {

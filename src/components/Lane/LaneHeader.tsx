@@ -12,6 +12,7 @@ import { Icon } from '../Icon/Icon';
 import { KanbanContext } from '../context';
 import { c } from '../helpers';
 import { EditState, EditingState, Lane, isEditing } from '../types';
+import { cardTemplateLabel } from './CardTemplateEditor';
 import { ConfirmAction, useSettingsMenu } from './LaneMenu';
 import { LaneSettings } from './LaneSettings';
 import { LaneLimitCounter, LaneTitle } from './LaneTitle';
@@ -24,9 +25,15 @@ interface LaneHeaderProps {
   isCollapsed: boolean;
   toggleIsCollapsed: () => void;
   quantityTotal?: string;
+  /** Adds a card from the list's template. Left out where the button isn't shown here. */
+  onAddFromTemplate?: () => void;
+  onEditTemplate: () => void;
 }
 
 interface LaneButtonProps {
+  lane: Lane;
+  onAddFromTemplate?: () => void;
+  onEditTemplate: () => void;
   settingsMenu: Menu;
   editState: EditState;
   setEditState: Dispatch<StateUpdater<EditState>>;
@@ -34,6 +41,9 @@ interface LaneButtonProps {
 }
 
 function LaneButtons({
+  lane,
+  onAddFromTemplate,
+  onEditTemplate,
   settingsMenu,
   editState,
   setEditState,
@@ -66,6 +76,19 @@ function LaneButtons({
               <Icon name="lucide-plus-circle" />
             </a>
           )}
+          {onAddFromTemplate && (
+            <a
+              aria-label={cardTemplateLabel(lane)}
+              className={`${c('lane-settings-button')} ${c('add-from-template')} clickable-icon`}
+              onClick={onAddFromTemplate}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                onEditTemplate();
+              }}
+            >
+              <Icon name="lucide-layout-template" />
+            </a>
+          )}
           <a
             aria-label={t('More options')}
             className={`${c('lane-settings-button')} clickable-icon`}
@@ -89,6 +112,8 @@ export const LaneHeader = memo(function LaneHeader({
   isCollapsed,
   toggleIsCollapsed,
   quantityTotal,
+  onAddFromTemplate,
+  onEditTemplate,
 }: LaneHeaderProps) {
   const [editState, setEditState] = useState<EditState>(EditingState.cancel);
   const lanePath = useNestedEntityPath(laneIndex);
@@ -98,6 +123,7 @@ export const LaneHeader = memo(function LaneHeader({
     setEditState,
     path: lanePath,
     lane,
+    onEditTemplate,
   });
 
   useEffect(() => {
@@ -157,6 +183,9 @@ export const LaneHeader = memo(function LaneHeader({
         />
 
         <LaneButtons
+          lane={lane}
+          onAddFromTemplate={onAddFromTemplate}
+          onEditTemplate={onEditTemplate}
           editState={editState}
           setEditState={setEditState}
           setIsItemInputVisible={setIsItemInputVisible}

@@ -65,9 +65,15 @@ export interface UseSettingsMenuParams {
   setEditState: Dispatch<StateUpdater<EditState>>;
   path: Path;
   lane: Lane;
+  onEditTemplate: () => void;
 }
 
-export function useSettingsMenu({ setEditState, path, lane }: UseSettingsMenuParams) {
+export function useSettingsMenu({
+  setEditState,
+  path,
+  lane,
+  onEditTemplate,
+}: UseSettingsMenuParams) {
   const { stateManager, boardModifiers } = useContext(KanbanContext);
   const [confirmAction, setConfirmAction] = useState<LaneAction>(null);
 
@@ -98,6 +104,12 @@ export function useSettingsMenu({ setEditState, path, lane }: UseSettingsMenuPar
       })
       .addItem((item) => {
         item
+          .setIcon('lucide-layout-template')
+          .setTitle(t('Edit card template'))
+          .onClick(onEditTemplate);
+      })
+      .addItem((item) => {
+        item
           .setIcon('lucide-archive')
           .setTitle(t('Archive cards'))
           .onClick(() => setConfirmAction('archive-items'));
@@ -114,6 +126,8 @@ export function useSettingsMenu({ setEditState, path, lane }: UseSettingsMenuPar
               data: {
                 title: '',
                 shouldMarkItemsComplete: false,
+                cardTemplate: '',
+                unreadableCardTemplate: '',
                 forceEditMode: true,
               },
             })
@@ -134,6 +148,8 @@ export function useSettingsMenu({ setEditState, path, lane }: UseSettingsMenuPar
               data: {
                 title: '',
                 shouldMarkItemsComplete: false,
+                cardTemplate: '',
+                unreadableCardTemplate: '',
                 forceEditMode: true,
               },
             });
@@ -328,7 +344,7 @@ export function useSettingsMenu({ setEditState, path, lane }: UseSettingsMenuPar
     }
 
     return menu;
-  }, [stateManager, setConfirmAction, path, lane]);
+  }, [stateManager, setConfirmAction, path, lane, onEditTemplate]);
 
   return {
     settingsMenu,

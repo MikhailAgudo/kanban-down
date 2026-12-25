@@ -37,6 +37,8 @@ export function LaneForm({ onNewLane, closeLaneForm }: LaneFormProps) {
         data: {
           ...parseLaneTitle(title),
           shouldMarkItemsComplete: shouldMarkAsComplete,
+          cardTemplate: '',
+          unreadableCardTemplate: '',
         },
       });
 

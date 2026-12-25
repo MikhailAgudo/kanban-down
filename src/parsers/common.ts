@@ -40,6 +40,50 @@ export function settingsToCodeblock(board: Board): string {
   ].join('\n');
 }
 
+const cardTemplateStart = '%% kanban:template';
+
+/**
+ * A list's card template as one hidden comment line: `%% kanban:template "text" %%`.
+ * The text is a JSON string, so list items and line breaks in it can't be taken for
+ * the list's cards. `%` is escaped too, so the text can't end the comment.
+ */
+export function cardTemplateToComment(template: string) {
+  return `${cardTemplateStart} ${JSON.stringify(template).replace(/%/g, '\\u0025')} %%`;
+}
+
+export interface CardTemplateParagraph {
+  cardTemplate: string;
+  unreadableCardTemplate: string;
+  /** Whether the "Complete" marker is in the same paragraph, as after a hand edit. */
+  hasCompleteMarker: boolean;
+}
+
+/** Reads a paragraph holding a card template comment. Null if it holds none. */
+export function readCardTemplate(paragraph: string): CardTemplateParagraph | null {
+  if (!paragraph.includes(cardTemplateStart)) return null;
+
+  const lines = paragraph.split(/\r?\n/).map((line) => line.trim());
+  const comment = lines.filter((line) => line !== completeString).join('\n');
+  if (!comment.startsWith(cardTemplateStart)) return null;
+
+  const hasCompleteMarker = lines.includes(completeString);
+  const json = comment.slice(cardTemplateStart.length).match(/^\s+(".*")\s*%%$/)?.[1];
+
+  try {
+    if (json) {
+      return {
+        cardTemplate: JSON.parse(json).trim(),
+        unreadableCardTemplate: '',
+        hasCompleteMarker,
+      };
+    }
+  } catch {
+    // Not valid JSON, e.g. after a hand edit.
+  }
+
+  return { cardTemplate: '', unreadableCardTemplate: comment, hasCompleteMarker };
+}
+
 export function getSearchValue(item: Item, stateManager: StateManager) {
   const { titleSearchRaw } = item.data;
 

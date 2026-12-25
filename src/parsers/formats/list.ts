@@ -20,7 +20,13 @@ import { defaultSort } from 'src/helpers/util';
 import { t } from 'src/lang/helpers';
 import { visit } from 'unist-util-visit';
 
-import { archiveString, completeString, settingsToCodeblock } from '../common';
+import {
+  archiveString,
+  cardTemplateToComment,
+  completeString,
+  readCardTemplate,
+  settingsToCodeblock,
+} from '../common';
 import { DateNode, TimeNode, ValueNode } from '../extensions/types';
 import {
   ContentBoundary,
@@ -245,6 +251,8 @@ export function astToUnhydratedBoard(
       const title = getStringFromBoundary(md, headingBoundary);
 
       let shouldMarkItemsComplete = false;
+      let cardTemplate = '';
+      let unreadableCardTemplate = '';
 
       const list = getNextOfType(root.children, index, 'list', (child) => {
         if (child.type === 'heading') return false;
@@ -259,6 +267,16 @@ export function astToUnhydratedBoard(
           if (childStr === t('Complete')) {
             shouldMarkItemsComplete = true;
             return true;
+          }
+
+          const template = readCardTemplate(md.slice(startOffset(child), endOffset(child)));
+
+          if (template) {
+            if (template.hasCompleteMarker) shouldMarkItemsComplete = true;
+            // If there are several, the first is the template.
+            if (!cardTemplate && !unreadableCardTemplate) {
+              ({ cardTemplate, unreadableCardTemplate } = template);
+            }
           }
         }
 
@@ -287,6 +305,8 @@ export function astToUnhydratedBoard(
           data: {
             ...parseLaneTitle(title),
             shouldMarkItemsComplete,
+            cardTemplate,
+            unreadableCardTemplate,
           },
         });
       } else {
@@ -304,6 +324,8 @@ export function astToUnhydratedBoard(
           data: {
             ...parseLaneTitle(title),
             shouldMarkItemsComplete,
+            cardTemplate,
+            unreadableCardTemplate,
           },
         });
       }
@@ -412,6 +434,12 @@ function laneToMd(
   lines.push(`## ${replaceNewLines(laneTitleWithMaxItems(lane.data.title, lane.data.maxItems))}`);
 
   lines.push('');
+
+  if (lane.data.cardTemplate) {
+    lines.push(cardTemplateToComment(lane.data.cardTemplate), '');
+  } else if (lane.data.unreadableCardTemplate) {
+    lines.push(...lane.data.unreadableCardTemplate.split('\n'), '');
+  }
 
   if (lane.data.shouldMarkItemsComplete) {
     lines.push(completeString);

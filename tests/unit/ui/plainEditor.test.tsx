@@ -4,6 +4,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { MarkdownEditor } from 'src/components/Editor/MarkdownEditor';
 import { KanbanContext } from 'src/components/context';
+import { EditCoordinates } from 'src/components/types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { boardMarkdown, openBoard } from '../../support/kanban';
@@ -25,7 +26,7 @@ afterEach(() => {
   container = null;
 });
 
-async function editCard(value: string, cardTakesEnter = false) {
+async function editCard(value: string, cardTakesEnter = false, cursor?: EditCoordinates['cursor']) {
   const b = await openBoard(boardMarkdown({ Todo: ['- [ ] A'] }));
   Object.defineProperty(b.view.plugin, 'MarkdownEditor', { get: () => null, configurable: true });
   const editorRef = { current: null as EditorView | null };
@@ -46,7 +47,7 @@ async function editCard(value: string, cardTakesEnter = false) {
       >
         <MarkdownEditor
           editorRef={editorRef as never}
-          editState={{ x: 0, y: 0 }}
+          editState={{ x: 0, y: 0, cursor }}
           value={value}
           className="test-editor"
           onEnter={onEnter}
@@ -100,6 +101,14 @@ describe('editing a card without Obsidian’s editor', () => {
     press('Enter');
 
     expect(cm.state.doc.toString()).toBe('Buy rope');
+  });
+
+  it('puts the cursor where the card or template needs it', async () => {
+    const card = await editCard('Name\nHP:', false, 'first-line-end');
+    expect(card.cm.state.selection.main.head).toBe('Name'.length);
+
+    const template = await editCard('Name\nHP:', false, 'end');
+    expect(template.cm.state.selection.main.head).toBe('Name\nHP:'.length);
   });
 
   it('cancels with Escape', async () => {

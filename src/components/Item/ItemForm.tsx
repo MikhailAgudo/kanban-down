@@ -5,6 +5,7 @@ import { t } from 'src/lang/helpers';
 
 import { MarkdownEditor, allowNewLine } from '../Editor/MarkdownEditor';
 import { getDropAction } from '../Editor/helpers';
+import { Icon } from '../Icon/Icon';
 import { KanbanContext } from '../context';
 import { c } from '../helpers';
 import { EditState, EditingState, Item, isEditing } from '../types';
@@ -14,9 +15,21 @@ interface ItemFormProps {
   editState: EditState;
   setEditState: Dispatch<StateUpdater<EditState>>;
   hideButton?: boolean;
+  /** Says what the template button does. */
+  templateLabel: string;
+  onAddFromTemplate: () => void;
+  onEditTemplate: () => void;
 }
 
-export function ItemForm({ addItems, editState, setEditState, hideButton }: ItemFormProps) {
+export function ItemForm({
+  addItems,
+  editState,
+  setEditState,
+  hideButton,
+  templateLabel,
+  onAddFromTemplate,
+  onEditTemplate,
+}: ItemFormProps) {
   const { stateManager } = useContext(KanbanContext);
   const editorRef = useRef<EditorView>();
 
@@ -78,6 +91,17 @@ export function ItemForm({ addItems, editState, setEditState, hideButton }: Item
         }}
       >
         <span className={c('item-button-plus')}>+</span> {t('Add a card')}
+      </button>
+      <button
+        className={`${c('new-item-button')} ${c('add-from-template')}`}
+        aria-label={templateLabel}
+        onClick={onAddFromTemplate}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onEditTemplate();
+        }}
+      >
+        <Icon name="lucide-layout-template" />
       </button>
     </div>
   );

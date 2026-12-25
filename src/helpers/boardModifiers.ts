@@ -27,6 +27,7 @@ export interface BoardModifiers {
   addLane: (lane: Lane) => void;
   insertLane: (path: Path, lane: Lane) => void;
   updateLane: (path: Path, lane: Lane) => void;
+  setCardTemplate: (path: Path, template: string) => void;
   archiveLane: (path: Path) => void;
   archiveLaneItems: (path: Path) => void;
   deleteEntity: (path: Path) => void;
@@ -128,6 +129,17 @@ export function getBoardModifiers(view: KanbanView, stateManager: StateManager):
             [path[path.length - 1]]: {
               $set: lane,
             },
+          },
+        })
+      );
+    },
+
+    setCardTemplate: (path: Path, template: string) => {
+      stateManager.setState((boardData) =>
+        updateEntity(boardData, path, {
+          data: {
+            cardTemplate: { $set: template.trim() },
+            unreadableCardTemplate: { $set: '' },
           },
         })
       );

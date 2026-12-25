@@ -18,6 +18,12 @@ export interface LaneData {
   dom?: HTMLDivElement;
   forceEditMode?: boolean;
   sorted?: LaneSort | string;
+  // Both of these are always present, with '' for none: a key that disappears when
+  // the file changes on disk isn't removed from the open board (see diffApply).
+  /** What cards added with the list's template button start with. */
+  cardTemplate: string;
+  /** A template line in the file that can't be read, kept so saving doesn't erase it. */
+  unreadableCardTemplate: string;
 }
 
 export interface DataKey {
@@ -121,6 +127,8 @@ export const TagColorSettingTemplate = {
 export interface EditCoordinates {
   x: number;
   y: number;
+  /** Where to put the cursor instead of at the coordinates. */
+  cursor?: 'first-line-end' | 'end';
 }
 
 export enum EditingState {

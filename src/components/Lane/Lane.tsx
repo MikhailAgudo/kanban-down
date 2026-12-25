@@ -22,6 +22,7 @@ import { ItemForm } from '../Item/ItemForm';
 import { KanbanContext, SearchContext, SortContext } from '../context';
 import { c, generateInstanceId } from '../helpers';
 import { DataTypes, EditState, EditingState, Item, Lane } from '../types';
+import { CardTemplateEditor, cardTemplateLabel } from './CardTemplateEditor';
 import { LaneHeader } from './LaneHeader';
 
 const laneAccepts = [DataTypes.Item];
@@ -43,6 +44,7 @@ function DraggableLaneRaw({
 }: DraggableLaneProps) {
   const [editState, setEditState] = useState<EditState>(EditingState.cancel);
   const [isSorting, setIsSorting] = useState(false);
+  const [isEditingTemplate, setIsEditingTemplate] = useState(false);
 
   const { stateManager, boardModifiers, view } = useContext(KanbanContext);
   const search = useContext(SearchContext);
@@ -131,6 +133,18 @@ function DraggableLaneRaw({
     [boardModifiers, path, lane, shouldPrepend]
   );
 
+  const addFromTemplate = useCallback(
+    () => addItems([stateManager.getNewItemFromTemplate(lane.data.cardTemplate)]),
+    [addItems, stateManager, lane.data.cardTemplate]
+  );
+  const openTemplateEditor = useCallback(() => setIsEditingTemplate(true), []);
+  const closeTemplateEditor = useCallback(() => setIsEditingTemplate(false), []);
+  const templateProps = {
+    templateLabel: cardTemplateLabel(lane),
+    onAddFromTemplate: addFromTemplate,
+    onEditTemplate: openTemplateEditor,
+  };
+
   const DroppableComponent = isStatic ? StaticDroppable : Droppable;
   const SortableComponent = isStatic ? StaticSortable : Sortable;
   const CollapsedDropArea = !isCollapsed || isStatic ? Fragment : Droppable;
@@ -179,7 +193,13 @@ function DraggableLaneRaw({
               isCollapsed={isCollapsed}
               toggleIsCollapsed={toggleIsCollapsed}
               quantityTotal={formattedQuantityTotal}
+              onAddFromTemplate={isCompactPrepend && !search?.query ? addFromTemplate : undefined}
+              onEditTemplate={openTemplateEditor}
             />
+
+            {isEditingTemplate && !isCollapsed && (
+              <CardTemplateEditor lane={lane} lanePath={path} onClose={closeTemplateEditor} />
+            )}
 
             {!search?.query && !isCollapsed && shouldPrepend && (
               <ItemForm
@@ -187,6 +207,7 @@ function DraggableLaneRaw({
                 hideButton={isCompactPrepend}
                 editState={editState}
                 setEditState={setEditState}
+                {...templateProps}
               />
             )}
 
@@ -222,7 +243,12 @@ function DraggableLaneRaw({
             )}
 
             {!search?.query && !isCollapsed && !shouldPrepend && (
-              <ItemForm addItems={addItems} editState={editState} setEditState={setEditState} />
+              <ItemForm
+                addItems={addItems}
+                editState={editState}
+                setEditState={setEditState}
+                {...templateProps}
+              />
             )}
           </CollapsedDropArea>
         </div>

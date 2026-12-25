@@ -492,6 +492,24 @@ export class StateManager {
     return this.parser.newItem(content, checkChar, forceEdit);
   }
 
+  /** A new card from a list's template, open for editing. */
+  getNewItemFromTemplate(template: string) {
+    let item = this.getNewItem(template, ' ', true);
+
+    // A block ID names one block in the note, so cards can't share the template's.
+    while (item.data.blockId) {
+      const withoutId = template.replace(
+        new RegExp(`(^|[ \\t]+)\\^${item.data.blockId}[ \\t]*$`, 'gm'),
+        ''
+      );
+      if (withoutId === template) return update(item, { data: { $unset: ['blockId'] } });
+      template = withoutId;
+      item = this.getNewItem(template, ' ', true);
+    }
+
+    return item;
+  }
+
   updateItemContent(item: Item, content: string) {
     return this.parser.updateItemContent(item, content);
   }

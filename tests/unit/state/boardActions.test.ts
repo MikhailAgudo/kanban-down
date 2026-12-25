@@ -20,7 +20,12 @@ const newLane = (title: string, shouldMarkItemsComplete = false): Lane => ({
   ...LaneTemplate,
   id: `lane-${title}`,
   children: [],
-  data: { ...parseLaneTitle(title), shouldMarkItemsComplete },
+  data: {
+    ...parseLaneTitle(title),
+    shouldMarkItemsComplete,
+    cardTemplate: '',
+    unreadableCardTemplate: '',
+  },
 });
 
 afterEach(() => {
