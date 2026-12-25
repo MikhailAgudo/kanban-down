@@ -9,8 +9,8 @@ import { setSubmenu } from 'src/obsidianInternals';
 import { lableToName } from 'src/parsers/helpers/inlineMetadata';
 
 import { KanbanContext } from '../context';
-import { c, generateInstanceId } from '../helpers';
-import { EditState, Lane, LaneSort, LaneTemplate } from '../types';
+import { c, newLane } from '../helpers';
+import { EditState, Lane, LaneSort } from '../types';
 
 export type LaneAction = 'delete' | 'archive' | 'archive-items' | null;
 
@@ -118,20 +118,7 @@ export function useSettingsMenu({
       .addItem((i) => {
         i.setIcon('arrow-left-to-line')
           .setTitle(t('Insert list before'))
-          .onClick(() =>
-            boardModifiers.insertLane(path, {
-              ...LaneTemplate,
-              id: generateInstanceId(),
-              children: [],
-              data: {
-                title: '',
-                shouldMarkItemsComplete: false,
-                cardTemplate: '',
-                unreadableCardTemplate: '',
-                forceEditMode: true,
-              },
-            })
-          );
+          .onClick(() => boardModifiers.insertLane(path, newLane({ forceEditMode: true })));
       })
       .addItem((i) => {
         i.setIcon('arrow-right-to-line')
@@ -141,18 +128,7 @@ export function useSettingsMenu({
 
             newPath[newPath.length - 1] = newPath[newPath.length - 1] + 1;
 
-            boardModifiers.insertLane(newPath, {
-              ...LaneTemplate,
-              id: generateInstanceId(),
-              children: [],
-              data: {
-                title: '',
-                shouldMarkItemsComplete: false,
-                cardTemplate: '',
-                unreadableCardTemplate: '',
-                forceEditMode: true,
-              },
-            });
+            boardModifiers.insertLane(newPath, newLane({ forceEditMode: true }));
           });
       })
       .addSeparator()

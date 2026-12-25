@@ -5,16 +5,8 @@ import { toString } from 'mdast-util-to-string';
 import { moment, stringifyYaml } from 'obsidian';
 import { KanbanSettings } from 'src/Settings';
 import { StateManager } from 'src/StateManager';
-import { generateInstanceId } from 'src/components/helpers';
-import {
-  Board,
-  BoardTemplate,
-  Item,
-  ItemData,
-  ItemTemplate,
-  Lane,
-  LaneTemplate,
-} from 'src/components/types';
+import { generateInstanceId, newLane } from 'src/components/helpers';
+import { Board, BoardTemplate, Item, ItemData, ItemTemplate, Lane } from 'src/components/types';
 import { laneTitleWithMaxItems } from 'src/helpers';
 import { defaultSort } from 'src/helpers/util';
 import { t } from 'src/lang/helpers';
@@ -283,52 +275,28 @@ export function astToUnhydratedBoard(
         return true;
       });
 
-      if (isArchive && list) {
-        archive.push(
-          ...(list as List).children.map((listItem) => {
-            return {
-              ...ItemTemplate,
-              id: generateInstanceId(),
-              data: listItemToItemData(stateManager, md, listItem),
-            };
-          })
-        );
+      const cards = ((list as List | null)?.children ?? []).map((listItem) => ({
+        ...ItemTemplate,
+        id: generateInstanceId(),
+        data: listItemToItemData(stateManager, md, listItem),
+      }));
 
+      if (isArchive && list) {
+        archive.push(...cards);
         return;
       }
 
-      if (!list) {
-        lanes.push({
-          ...LaneTemplate,
-          children: [],
-          id: generateInstanceId(),
-          data: {
+      lanes.push(
+        newLane(
+          {
             ...parseLaneTitle(title),
             shouldMarkItemsComplete,
             cardTemplate,
             unreadableCardTemplate,
           },
-        });
-      } else {
-        lanes.push({
-          ...LaneTemplate,
-          children: (list as List).children.map((listItem) => {
-            const data = listItemToItemData(stateManager, md, listItem);
-            return {
-              ...ItemTemplate,
-              id: generateInstanceId(),
-              data,
-            };
-          }),
-          id: generateInstanceId(),
-          data: {
-            ...parseLaneTitle(title),
-            shouldMarkItemsComplete,
-            cardTemplate,
-            unreadableCardTemplate,
-          },
-        });
-      }
+          cards
+        )
+      );
     }
   });
 

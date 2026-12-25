@@ -18,7 +18,7 @@ import {
 } from 'src/parsers/helpers/inlineMetadata';
 
 import { SearchContextProps } from './context';
-import { Board, Item, Lane, TagColor } from './types';
+import { Board, Item, Lane, LaneData, LaneTemplate, TagColor } from './types';
 
 export const baseClassName = 'kanban-plugin';
 
@@ -38,6 +38,22 @@ export function generateInstanceId(len: number = 9): string {
   return Math.random()
     .toString(36)
     .slice(2, 2 + len);
+}
+
+/** A new list with an ID of its own. What `data` leaves out gets the value of an empty list. */
+export function newLane(data: Partial<LaneData>, cards: Item[] = []): Lane {
+  return {
+    ...LaneTemplate,
+    id: generateInstanceId(),
+    children: cards,
+    data: {
+      title: '',
+      shouldMarkItemsComplete: false,
+      cardTemplate: '',
+      unreadableCardTemplate: '',
+      ...data,
+    },
+  };
 }
 
 export function maybeCompleteForMove(

@@ -1,3 +1,4 @@
+import { LaneSort } from 'src/components/types';
 import { describe, expect, it, vi } from 'vitest';
 
 import { summarize } from '../../support/board';
@@ -188,6 +189,74 @@ describe('reading the file back', () => {
     expect(b.card(0, 1)).not.toBe(bCard);
     expect(b.card(0, 1).data.titleRaw).toBe('B edited');
     expect(b.lane(1)).toBe(done);
+  });
+});
+
+describe('properties changed or deleted outside the board while it is open', () => {
+  const withProperties = (yaml: string, settings = {}) =>
+    boardMarkdown(
+      { Todo: ['- [ ] A', '- [ ] B'] },
+      { settings: { 'kanban-plugin': 'board', ...settings } }
+    ).replace('kanban-plugin: board\n', `kanban-plugin: board\n${yaml}`);
+
+  /** Opens `before`, changes the file to `after`, then saves the board with card A deleted. */
+  const editThenSave = async (before: string, after: string) => {
+    const b = await openBoard(before);
+    b.editOnDisk(after);
+    await b.fileChanged();
+    b.modifiers.deleteEntity([0, 0]);
+    return { b, saved: b.writeToDisk(), expected: after.replace('- [ ] A\n', '') };
+  };
+
+  it('keeps a deleted property deleted', async () => {
+    const { saved, expected } = await editThenSave(
+      withProperties('owner: Bob\nplace: Inn\n'),
+      withProperties('place: Inn\n')
+    );
+    expect(saved).toBe(expected);
+  });
+
+  it('keeps an item deleted from a list property, and a key from a nested one', async () => {
+    const { b } = await editThenSave(
+      withProperties('party:\n  - Ann\n  - Bob\nmap:\n  north: Woods\n  south: Sea\n'),
+      withProperties('party:\n  - Ann\nmap:\n  south: Sea\n')
+    );
+    expect(b.board.data.frontmatter).toEqual({
+      'kanban-plugin': 'board',
+      party: ['Ann'],
+      map: { south: 'Sea' },
+    });
+  });
+
+  it.each(['date', 'time', 'id', 'file', 'sorted'])(
+    'follows a property called "%s", which is also a name the plugin uses itself',
+    async (name) => {
+      const changed = await editThenSave(
+        withProperties(`${name}: old\n`),
+        withProperties(`${name}: new\n`)
+      );
+      expect(changed.saved).toBe(changed.expected);
+
+      const deleted = await editThenSave(withProperties(`${name}: old\n`), withProperties(''));
+      expect(deleted.saved).toBe(deleted.expected);
+    }
+  );
+
+  it('keeps a deleted board setting deleted', async () => {
+    const { b, saved, expected } = await editThenSave(
+      withProperties('', { 'lane-width': 400 }),
+      withProperties('')
+    );
+    expect(saved).toBe(expected);
+    expect(b.stateManager.getSetting('lane-width')).toBeNull();
+  });
+
+  it('still remembers how a list was sorted, which is not in the file', async () => {
+    const b = await openBoard(withProperties('owner: Bob\n'));
+    b.lane(0).data.sorted = LaneSort.TitleAsc;
+    b.editOnDisk(withProperties(''));
+    await b.fileChanged();
+    expect(b.lane(0).data.sorted).toBe(LaneSort.TitleAsc);
   });
 });
 

@@ -6,8 +6,7 @@ import { parseLaneTitle } from 'src/parsers/helpers/parser';
 
 import { MarkdownEditor, allowNewLine } from '../Editor/MarkdownEditor';
 import { KanbanContext } from '../context';
-import { c, generateInstanceId } from '../helpers';
-import { LaneTemplate } from '../types';
+import { c, newLane } from '../helpers';
 
 interface LaneFormProps {
   onNewLane: () => void;
@@ -30,17 +29,9 @@ export function LaneForm({ onNewLane, closeLaneForm }: LaneFormProps) {
 
   const createLane = useCallback(
     (cm: EditorView, title: string) => {
-      boardModifiers.addLane({
-        ...LaneTemplate,
-        id: generateInstanceId(),
-        children: [],
-        data: {
-          ...parseLaneTitle(title),
-          shouldMarkItemsComplete: shouldMarkAsComplete,
-          cardTemplate: '',
-          unreadableCardTemplate: '',
-        },
-      });
+      boardModifiers.addLane(
+        newLane({ ...parseLaneTitle(title), shouldMarkItemsComplete: shouldMarkAsComplete })
+      );
 
       cm.dispatch({
         changes: {

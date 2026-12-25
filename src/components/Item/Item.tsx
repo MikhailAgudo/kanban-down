@@ -1,5 +1,5 @@
 import classcat from 'classcat';
-import update from 'immutability-helper';
+import { Platform } from 'obsidian';
 import {
   JSX,
   memo,
@@ -156,7 +156,7 @@ const VisibleItemInner = memo(function VisibleItemInner({
     if (item.data.forceEditMode && !isStatic) {
       setEditState({ x: 0, y: 0, cursor: 'first-line-end' });
       // Only open the editor once, not again when the card moves to another list.
-      boardModifiers.updateItem(path, update(item, { data: { forceEditMode: { $set: false } } }));
+      boardModifiers.forgetForceEdit(item.id);
     }
   }, [item.data.forceEditMode]);
 
@@ -189,9 +189,10 @@ const VisibleItemInner = memo(function VisibleItemInner({
       if (isWidgetDoubleClick(e)) return;
       // Two quick clicks that select cards.
       if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (Platform.isMobile && view.selection.getPaths(stateManager.state).length) return;
       setEditState({ x: e.clientX, y: e.clientY });
     },
-    [setEditState]
+    [setEditState, view, stateManager]
   );
 
   const { onEnter, onEscape, onSubmit, onEditorChange, onTitleClick, onCheckboxContainerClick } =

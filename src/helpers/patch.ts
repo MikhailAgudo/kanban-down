@@ -251,7 +251,7 @@ export function diffApply(obj: Diffable, diff: Op[]) {
       }
     }
 
-    if (thisOp === REMOVE && typeof lastProp === 'number') {
+    if (thisOp === REMOVE) {
       Array.isArray(subObject) ? subObject.splice(lastProp, 1) : delete subObject[lastProp];
     }
 

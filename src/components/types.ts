@@ -18,11 +18,9 @@ export interface LaneData {
   dom?: HTMLDivElement;
   forceEditMode?: boolean;
   sorted?: LaneSort | string;
-  // Both of these are always present, with '' for none: a key that disappears when
-  // the file changes on disk isn't removed from the open board (see diffApply).
-  /** What cards added with the list's template button start with. */
+  /** What cards added with the list's template button start with. '' for none. */
   cardTemplate: string;
-  /** A template line in the file that can't be read, kept so saving doesn't erase it. */
+  /** A template line in the file that can't be read, kept so saving doesn't erase it. '' for none. */
   unreadableCardTemplate: string;
 }
 

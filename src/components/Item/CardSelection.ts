@@ -14,10 +14,6 @@ export class CardSelection {
   /** Where a Shift-click range starts: the last card that was selected on its own. */
   private anchor: string | null = null;
 
-  get size() {
-    return this.ids.size;
-  }
-
   has(id: string) {
     return this.ids.has(id);
   }
@@ -54,6 +50,33 @@ export class CardSelection {
     this.notify();
   }
 
+  /**
+   * Call when the board is read from its file again. Cards are matched to the file by
+   * position, so if one was added or removed outside the board, a selected ID can now be
+   * another card's. Those are deselected. A card whose text was edited in place stays.
+   */
+  keepSameCards(before: Board, after: Board) {
+    if (!this.ids.size) return;
+
+    const oldTexts = textsById(before);
+    const newTexts = textsById(after);
+    const allOldTexts = new Set(oldTexts.values());
+    const allNewTexts = new Set(newTexts.values());
+
+    this.ids.forEach((id) => {
+      const oldText = oldTexts.get(id);
+      const newText = newTexts.get(id);
+      if (oldText !== undefined && newText !== undefined) {
+        if (oldText === newText) return;
+        const isEdited = !allOldTexts.has(newText) && !allNewTexts.has(oldText);
+        if (isEdited) return;
+      }
+      this.ids.delete(id);
+      if (this.anchor === id) this.anchor = null;
+    });
+    this.notify();
+  }
+
   /** Where the selected cards are, in board order. */
   getPaths(board: Board): Path[] {
     if (!this.ids.size) return [];
@@ -80,6 +103,14 @@ export class CardSelection {
   private notify() {
     this.listeners.forEach((listener) => listener());
   }
+}
+
+function textsById(board: Board) {
+  return new Map(
+    board.children.flatMap((lane) =>
+      lane.children.map((item): [string, string] => [item.id, item.data.titleRaw])
+    )
+  );
 }
 
 /** Whether a card is selected. Only cards whose answer changes render again. */

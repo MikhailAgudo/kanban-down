@@ -139,6 +139,31 @@ describe('the template button', () => {
   });
 });
 
+describe('pressing the template button twice', () => {
+  it('adds two cards, even when the first one has only just been drawn', async () => {
+    const b = await renderBoard(board('Name'), insertAt('prepend'));
+    const cardCount = () => b.findAll(cls('item')).length;
+    const before = cardCount();
+    b.find(button)!.click();
+    // Stop between drawing the first card and opening its editor.
+    for (let i = 0; i < 50 && cardCount() === before; i++) await Promise.resolve();
+    expect(cardCount()).toBe(before + 1);
+    b.find(button)!.click();
+    await b.update(() => new Promise((resolve) => setTimeout(resolve, 200)));
+
+    expect(cardTexts(b.board)[0]).toEqual(['Name', 'Name', 'A', 'B']);
+    expect(new Set(b.lane(0).children.map((item) => item.id)).size).toBe(4);
+    expect(openCardEditors(b)).toHaveLength(2);
+  });
+
+  it('saves each new card once', async () => {
+    const b = await renderBoard(board('Name'));
+    const save = vi.spyOn(b.view, 'requestSaveToDisk');
+    await press(b);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('editing the template', () => {
   it('opens from the list menu and saves with the Save button', async () => {
     const b = await renderBoard(board('Old'));
@@ -200,6 +225,46 @@ describe('editing the template', () => {
       }
     });
     expect((b.find(`${panel} textarea`) as HTMLTextAreaElement).value).toBe('Half-writ');
+  });
+
+  describe('keeps a half-written text when the list is hidden for a while', () => {
+    const panelText = (b: RenderedBoard) =>
+      (b.find(`${panel} textarea`) as HTMLTextAreaElement | null)?.value;
+    const collapse = (b: RenderedBoard) => b.update(() => b.find(cls('lane-collapse'))!.click());
+
+    const startWriting = async () => {
+      const b = await renderBoard(board('Old'));
+      const input = await openPanel(b);
+      await b.update(() => typeInto(input, 'Half-writ'));
+      return b;
+    };
+
+    it('by collapsing it', async () => {
+      const b = await startWriting();
+      await collapse(b);
+      expect(b.find(panel)).toBeNull();
+      await collapse(b);
+      expect(panelText(b)).toBe('Half-writ');
+
+      await b.update(() => b.find(`${panel} ${cls('item-action-add')}`)!.click());
+      expect(b.lane(0).data.cardTemplate).toBe('Half-writ');
+    });
+
+    it('by a search', async () => {
+      const b = await startWriting();
+      const search = (data: string) =>
+        b.update(() => b.view.emitter.emit('hotkey', { commandId: 'editor:open-search', data }));
+      await search('nothing like this');
+      expect(b.find(panel)).toBeNull();
+      await b.update(() => b.find(cls('search-cancel-button'))!.click());
+      expect(panelText(b)).toBe('Half-writ');
+    });
+
+    it('but not after Cancel', async () => {
+      const b = await startWriting();
+      await b.update(() => b.findAll(`${panel} button`).at(-1)!.click());
+      expect((await openPanel(b)).value).toBe('Old');
+    });
   });
 
   it('keeps cards and list moves made while the panel was open', async () => {

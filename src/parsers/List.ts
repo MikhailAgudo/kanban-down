@@ -18,6 +18,7 @@ import { hydrateBoard, hydratePostOp } from './helpers/hydrateBoard';
 import { vaultUsesTabs } from './helpers/parser';
 import { parseMarkdown } from './parseMarkdown';
 
+/** What the open board holds that isn't read from the file, so a reload leaves it alone. */
 const generatedKeys: Array<string | number> = [
   'id',
   'sourceLineOffset',
@@ -26,7 +27,15 @@ const generatedKeys: Array<string | number> = [
   'titleSearch',
   'titleSearchRaw',
   'file',
+  'sorted',
+  'forceEditMode',
 ];
+
+function isGenerated(path: Array<string | number>) {
+  // The names in the file's properties and settings are the user's, so they can be the same.
+  const isFromFile = path[0] === 'data' && (path[1] === 'frontmatter' || path[1] === 'settings');
+  return !isFromFile && generatedKeys.includes(path[path.length - 1]);
+}
 
 export class ListFormat implements BaseFormat {
   stateManager: StateManager;
@@ -58,20 +67,13 @@ export class ListFormat implements BaseFormat {
     const dv = getAPI();
 
     if (!this.stateManager.hasError() && state) {
-      const ops = diff(
-        state,
-        newBoard,
-        (path) => {
-          return generatedKeys.includes(path[path.length - 1]);
-        },
-        (val: any) => {
-          if (!val) return String(val);
-          if (val instanceof TFile) return val.path;
-          if (isPlainObject(val) || Array.isArray(val)) return String(val);
-          if (dv && !dv.value.isObject(val)) return dv.value.toString(val);
-          return String(val);
-        }
-      );
+      const ops = diff(state, newBoard, isGenerated, (val: any) => {
+        if (!val) return String(val);
+        if (val instanceof TFile) return val.path;
+        if (isPlainObject(val) || Array.isArray(val)) return String(val);
+        if (dv && !dv.value.isObject(val)) return dv.value.toString(val);
+        return String(val);
+      });
 
       const patchedBoard = diffApply(state, ops) as Board;
 

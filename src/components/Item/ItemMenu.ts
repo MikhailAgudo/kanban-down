@@ -4,7 +4,6 @@ import { Dispatch, StateUpdater, useCallback } from 'preact/hooks';
 import { KanbanView } from 'src/KanbanView';
 import { StateManager } from 'src/StateManager';
 import { Path } from 'src/dnd/types';
-import { moveEntity } from 'src/dnd/util/data';
 import { moveCards } from 'src/helpers/moveCards';
 import { t } from 'src/lang/helpers';
 import { createNewMarkdownFile, setSubmenu } from 'src/obsidianInternals';
@@ -347,7 +346,7 @@ export function useItemMenu({
       menu.addSeparator();
 
       addMoveToList(menu, t('Move to list'), stateManager, path[0], (laneIndex) => {
-        stateManager.setState((boardData) => moveEntity(boardData, path, [laneIndex, 0]));
+        stateManager.setState((board) => moveCards(stateManager, board, [path], [laneIndex, 0]));
       });
 
       menu.showAtPosition(coordinates);

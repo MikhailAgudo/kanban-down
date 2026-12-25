@@ -101,10 +101,17 @@ export class StateManager {
       const board = this.getParsedBoard(md);
       view.prepareBoardView();
       this.confirmDiskContent(md);
-      this.setState(board, false);
+      this.showBoardFromFile(board);
     } catch (e) {
       this.setError(e);
     }
+  }
+
+  /** Shows a board just read from the file, in place of the open one if there is one. */
+  private showBoardFromFile(board: Board) {
+    const previous = this.state;
+    if (previous) this.viewSet.forEach((view) => view.selection.keepSameCards(previous, board));
+    this.setState(board, false);
   }
 
   saveToDisk() {
@@ -432,7 +439,7 @@ export class StateManager {
         view.data = data;
       });
 
-      this.setState(this.getParsedBoard(data), false);
+      this.showBoardFromFile(this.getParsedBoard(data));
     } catch (e) {
       if (readVersion !== this.boardFileReadVersion) return;
       console.error(e);

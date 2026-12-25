@@ -130,6 +130,88 @@ describe('selecting cards', () => {
     await b.update(() => b.modifiers.deleteEntity([0, 0]));
     expect(barText(b)).toBe('1 card selected');
   });
+
+  it('on a phone, a tap selects nothing once the only selected card is deleted', async () => {
+    Platform.isMobile = true;
+    const b = await renderBoard(inventories);
+    await openMenu(b, 'Rope');
+    await b.update(() => menuItem('Select card').callback!(null as never));
+    await openMenu(b, 'Rope');
+    await b.update(() => menuItem('Delete card').callback!(null as never));
+    expect(barText(b)).toBeUndefined();
+
+    await click(b, textOf(b, 'Torch'));
+    expect(selected(b)).toEqual([]);
+  });
+
+  it('on a phone, two quick taps while selecting don’t open the card for editing', async () => {
+    Platform.isMobile = true;
+    const b = await renderBoard(inventories);
+    const doubleTap = async (text: string) => {
+      await click(b, textOf(b, text));
+      await click(b, textOf(b, text));
+      await b.update(() =>
+        textOf(b, text).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+      );
+    };
+    await openMenu(b, 'Rope');
+    await b.update(() => menuItem('Select card').callback!(null as never));
+    await doubleTap('Torch');
+    expect(selected(b)).toEqual(['Rope']);
+    expect(b.find('textarea')).toBeNull();
+
+    // With nothing selected, it still does.
+    await click(b, textOf(b, 'Rope'));
+    await doubleTap('Torch');
+    expect(b.find('textarea')).not.toBeNull();
+  });
+});
+
+describe('the selection when the file changes outside the board', () => {
+  const pack = (...cards: string[]) =>
+    boardMarkdown({ Pack: cards.map((card) => `- [ ] ${card}`), Chest: ['- [ ] Gold'] });
+
+  /** The two ways the plugin hears that the file changed. */
+  const reloads: Record<string, (b: RenderedBoard, md: string) => Promise<unknown>> = {
+    'from the vault': (b) => b.fileChanged(),
+    'from Obsidian reloading the pane': (b, md) => b.stateManager.registerView(b.view, md, true),
+  };
+  const editOutside = async (b: RenderedBoard, md: string, reload = reloads['from the vault']) => {
+    b.editOnDisk(md);
+    await b.update(() => reload(b, md));
+  };
+
+  it.each(Object.keys(reloads))('never slides onto other cards (%s)', async (name) => {
+    const b = await renderBoard(pack('Rope', 'Torch', 'Map', 'Gems'));
+    await click(b, textOf(b, 'Torch'), { ctrlKey: true });
+    await click(b, textOf(b, 'Map'), { ctrlKey: true });
+    await click(b, textOf(b, 'Gold'), { ctrlKey: true });
+
+    await editOutside(b, pack('Torch', 'Map', 'Gems'), reloads[name]);
+    expect(cardTexts(b.board)).toEqual([['Torch', 'Map', 'Gems'], ['Gold']]);
+    expect(selected(b)).toEqual(['Gold']);
+    expect(barText(b)).toBe('1 card selected');
+  });
+
+  it('drops a card that something was inserted above, or that is gone', async () => {
+    const b = await renderBoard(pack('Rope', 'Torch'));
+    await click(b, textOf(b, 'Rope'), { ctrlKey: true });
+    await editOutside(b, pack('Lantern', 'Rope', 'Torch'));
+    expect(selected(b)).toEqual([]);
+
+    await click(b, textOf(b, 'Torch'), { ctrlKey: true });
+    await editOutside(b, pack('Lantern', 'Rope'));
+    expect(selected(b)).toEqual([]);
+    expect(barText(b)).toBeUndefined();
+  });
+
+  it('keeps a card whose text was edited in place, as Inline RPG Tools does', async () => {
+    const b = await renderBoard(pack('Rope', 'Torch x3', 'Map'));
+    await click(b, textOf(b, 'Torch x3'), { ctrlKey: true });
+    await click(b, textOf(b, 'Map'), { ctrlKey: true });
+    await editOutside(b, pack('Rope', 'Torch x2', 'Map'));
+    expect(selected(b)).toEqual(['Torch x2', 'Map']);
+  });
 });
 
 interface FakeMenuItem {
@@ -146,6 +228,27 @@ const openMenu = (b: RenderedBoard, text: string) =>
       new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
     )
   );
+
+describe('"Move to list" in the menu of one card', () => {
+  const board = boardMarkdown({
+    Todo: ['- [ ] A', '- [ ] B'],
+    Done: ['**Complete**', '- [x] C'],
+  });
+  const moveTo = async (b: RenderedBoard, card: string, list: string) => {
+    await openMenu(b, card);
+    const lists = menuItem('Move to list').submenu!.items;
+    await b.update(() => menuItem(list, lists).callback!(null as never));
+  };
+
+  it('completes the card in a list that marks cards complete, as dragging does', async () => {
+    const b = await renderBoard(board);
+    await moveTo(b, 'B', 'Done');
+    expect(b.writeToDisk()).toContain('**Complete**\n- [x] B\n- [x] C\n');
+
+    await moveTo(b, 'B', 'Todo');
+    expect(b.writeToDisk()).toContain('- [ ] B\n- [ ] A\n');
+  });
+});
 
 describe('the menu of selected cards', () => {
   it('moves all of them to the chosen list', async () => {

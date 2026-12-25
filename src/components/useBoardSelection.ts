@@ -81,7 +81,7 @@ export function useBoardSelection(view: KanbanView, board: Board | null | undefi
       const idOf = (card: HTMLElement) => card.dataset.hitboxid?.slice(view.id.length + 1);
       const card = target.closest<HTMLElement>(`.${c('item-wrapper')}`);
       const id = card && idOf(card);
-      const isToggle = e.ctrlKey || e.metaKey || (Platform.isMobile && selection.size > 0);
+      const isToggle = e.ctrlKey || e.metaKey || (Platform.isMobile && count > 0);
 
       if (!id || !(isToggle || e.shiftKey)) {
         selection.clear();
@@ -100,7 +100,7 @@ export function useBoardSelection(view: KanbanView, board: Board | null | undefi
         selection.toggle(id);
       }
     },
-    [selection, view]
+    [count > 0, selection, view]
   );
 
   return { count, isMovingSelection, onPointerDownCapture, onClickCapture };

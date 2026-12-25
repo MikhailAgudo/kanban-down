@@ -32,6 +32,7 @@ export interface BoardModifiers {
   archiveLaneItems: (path: Path) => void;
   deleteEntity: (path: Path) => void;
   updateItem: (path: Path, item: Item) => void;
+  forgetForceEdit: (id: string) => void;
   archiveItem: (path: Path) => void;
   duplicateEntity: (path: Path) => void;
 }
@@ -233,6 +234,22 @@ export function getBoardModifiers(view: KanbanView, stateManager: StateManager):
           },
         });
       });
+    },
+
+    // Takes an ID, because the board can change between adding a card and drawing it.
+    // The flag isn't in the file, so there is nothing to save.
+    forgetForceEdit: (id: string) => {
+      stateManager.setState((boardData) => {
+        for (const [laneIndex, lane] of boardData.children.entries()) {
+          const index = lane.children.findIndex((item) => item.id === id);
+          if (index === -1) continue;
+          if (!lane.children[index].data.forceEditMode) break;
+          return updateEntity(boardData, [laneIndex, index], {
+            data: { forceEditMode: { $set: false } },
+          });
+        }
+        return boardData;
+      }, false);
     },
 
     archiveItem: (path: Path) => {

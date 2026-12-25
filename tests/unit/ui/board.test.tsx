@@ -1,3 +1,5 @@
+import { EditorView } from '@codemirror/view';
+import { Menu } from 'obsidian';
 import { act } from 'preact/test-utils';
 import { describe, expect, it } from 'vitest';
 
@@ -197,5 +199,39 @@ describe('searching the board', () => {
     expect(b.find(cls('filter-input'))).toBeNull();
     expect(visibleCards(b)).toHaveLength(4);
     expect(collapsedLists(b)).toEqual([false, false, false]);
+  });
+});
+
+describe('adding lists', () => {
+  const md = boardMarkdown({ Todo: ['- [ ] A'], Later: [] });
+  const titles = (b: RenderedBoard) => b.board.children.map((lane) => lane.data.title);
+
+  it('adds a list with the title and limit typed in the form', async () => {
+    const b = await renderBoard(md);
+    await b.update(() => b.view.emitter.emit('showLaneForm'));
+    const form = b.find(cls('lane-form-wrapper'))!;
+    const editor = EditorView.findFromDOM(form.querySelector<HTMLElement>('.cm-editor')!)!;
+
+    await b.update(() => editor.dispatch({ changes: { from: 0, insert: 'Done (5)' } }));
+    await b.update(() => form.querySelector<HTMLElement>(cls('lane-action-add'))!.click());
+
+    expect(titles(b)).toEqual(['Todo', 'Later', 'Done']);
+    expect(b.writeToDisk()).toContain('## Done (5)\n');
+    // Ready for the next list.
+    expect(editor.state.doc.toString()).toBe('');
+  });
+
+  it.each([
+    ['Insert list before', ['', 'Todo', 'Later']],
+    ['Insert list after', ['Todo', '', 'Later']],
+  ])('"%s" adds an empty list next to the list', async (title, expected) => {
+    const b = await renderBoard(md);
+    await b.update(() => {
+      b.find(`${cls('lane-header-wrapper')} [aria-label="More options"]`)!.click();
+      const menu = (Menu as unknown as { lastShown: { items: any[] } }).lastShown;
+      menu.items.find((item) => item.title === title).callback();
+    });
+    expect(titles(b)).toEqual(expected);
+    expect(b.board.children.find((lane) => !lane.data.title)!.children).toEqual([]);
   });
 });

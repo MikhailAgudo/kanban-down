@@ -1,5 +1,5 @@
 import { EditorView, ViewUpdate } from '@codemirror/view';
-import { useCallback, useContext, useMemo, useRef } from 'preact/hooks';
+import { MutableRef, useCallback, useContext, useMemo, useRef } from 'preact/hooks';
 import { Path } from 'src/dnd/types';
 import { t } from 'src/lang/helpers';
 
@@ -16,6 +16,8 @@ export function cardTemplateLabel(lane: Lane) {
 interface CardTemplateEditorProps {
   lane: Lane;
   lanePath: Path;
+  /** Holds the unsaved text, or null. Outlives this editor, which goes when the list is hidden. */
+  draftRef: MutableRef<string | null>;
   onClose: () => void;
 }
 
@@ -23,9 +25,9 @@ interface CardTemplateEditorProps {
  * Edits a list's card template, inside the list. Unlike the box for a new card, it
  * stays open when something else is clicked, so a half-written template isn't lost.
  */
-export function CardTemplateEditor({ lane, lanePath, onClose }: CardTemplateEditorProps) {
+export function CardTemplateEditor({ lane, lanePath, draftRef, onClose }: CardTemplateEditorProps) {
   const { boardModifiers, stateManager } = useContext(KanbanContext);
-  const textRef = useRef(lane.data.cardTemplate);
+  const textRef = useRef(draftRef.current ?? lane.data.cardTemplate);
   // The editor keeps the callbacks it was opened with, and the list can move
   // while it's open.
   const pathRef = useRef(lanePath);
@@ -39,7 +41,7 @@ export function CardTemplateEditor({ lane, lanePath, onClose }: CardTemplateEdit
   }, [boardModifiers, onClose]);
 
   const onChange = useCallback((update: ViewUpdate) => {
-    if (update.docChanged) textRef.current = update.state.doc.toString();
+    if (update.docChanged) draftRef.current = textRef.current = update.state.doc.toString();
   }, []);
 
   const onEnter = useCallback(
@@ -61,7 +63,7 @@ export function CardTemplateEditor({ lane, lanePath, onClose }: CardTemplateEdit
         <MarkdownEditor
           editState={editState}
           className={c('item-input')}
-          value={lane.data.cardTemplate}
+          value={textRef.current}
           onChange={onChange}
           onEnter={onEnter}
           onEscape={onClose}

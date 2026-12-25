@@ -45,6 +45,7 @@ function DraggableLaneRaw({
   const [editState, setEditState] = useState<EditState>(EditingState.cancel);
   const [isSorting, setIsSorting] = useState(false);
   const [isEditingTemplate, setIsEditingTemplate] = useState(false);
+  const templateDraftRef = useRef<string | null>(null);
 
   const { stateManager, boardModifiers, view } = useContext(KanbanContext);
   const search = useContext(SearchContext);
@@ -138,7 +139,10 @@ function DraggableLaneRaw({
     [addItems, stateManager, lane.data.cardTemplate]
   );
   const openTemplateEditor = useCallback(() => setIsEditingTemplate(true), []);
-  const closeTemplateEditor = useCallback(() => setIsEditingTemplate(false), []);
+  const closeTemplateEditor = useCallback(() => {
+    templateDraftRef.current = null;
+    setIsEditingTemplate(false);
+  }, []);
   const templateProps = {
     templateLabel: cardTemplateLabel(lane),
     onAddFromTemplate: addFromTemplate,
@@ -198,7 +202,12 @@ function DraggableLaneRaw({
             />
 
             {isEditingTemplate && !isCollapsed && (
-              <CardTemplateEditor lane={lane} lanePath={path} onClose={closeTemplateEditor} />
+              <CardTemplateEditor
+                lane={lane}
+                lanePath={path}
+                draftRef={templateDraftRef}
+                onClose={closeTemplateEditor}
+              />
             )}
 
             {!search?.query && !isCollapsed && shouldPrepend && (

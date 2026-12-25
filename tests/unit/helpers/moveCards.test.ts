@@ -124,4 +124,13 @@ describe('moving several cards', () => {
     expect(cardTexts(b.board)).toEqual([['Rope', 'Rations', 'Map'], ['Saddle'], ['Gold', 'Gems']]);
     expect(cardTexts(other.board)).toEqual([['Sword', 'Torch', 'Tent']]);
   });
+
+  it('forgets how the list on the other board was sorted too', async () => {
+    const b = await openBoard(inventories);
+    const other = await openBoard(boardMarkdown({ Shop: ['- [ ] Sword'] }));
+    other.lane(0).data.sorted = LaneSort.TitleAsc;
+    moveCardsToBoard(b.stateManager, [[0, 1]], other.stateManager, [0, 0]);
+    expect(cardTexts(other.board)).toEqual([['Torch', 'Sword']]);
+    expect(other.lane(0).data.sorted).toBeUndefined();
+  });
 });
